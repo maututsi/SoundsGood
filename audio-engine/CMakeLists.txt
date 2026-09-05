@@ -9,3 +9,24 @@ add_executable(soundsgood-engine
     src/main.cpp
 )
 
+include(FetchContent)
+
+FetchContent_Declare(
+    portaudio
+    GIT_REPOSITORY https://github.com/PortAudio/portaudio.git
+    GIT_TAG a4dbf68c51fd32734f32657db64849aac24739e7
+)
+
+FetchContent_MakeAvailable(portaudio)
+
+target_link_libraries(
+    soundsgood-engine
+    PRIVATE
+    portaudio
+)
+
+add_custom_command(TARGET soundsgood-engine POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    $<TARGET_FILE:portaudio>
+    $<TARGET_FILE_DIR:soundsgood-engine>
+)
