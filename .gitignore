@@ -1,2 +1,10 @@
-# Builds folder
+# Engine
 audio-engine/build
+
+# Frontend
+frontend/node_modules
+frontend/dist
+frontend/out
+frontend/.DS_Store
+frontend/.eslintcache
+frontend/*.log*
