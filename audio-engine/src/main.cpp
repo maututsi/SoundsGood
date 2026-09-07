@@ -1,4 +1,5 @@
 #include <iostream>
+#include <string>
 #include <portaudio.h>
 
 int main()
@@ -11,7 +12,9 @@ int main()
         return 1;
     }
 
-    std::cout << "PortAudio inicializado!\n";
+    std::string version = Pa_GetVersionText();
+    
+    std::cout << version << " inicializado correctamente!" << std::endl;
 
     Pa_Terminate();
 }

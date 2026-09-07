@@ -1,10 +1,13 @@
+# General
+node_modules
+
 # Engine
 audio-engine/build
 
 # Frontend
-frontend/node_modules
-frontend/dist
-frontend/out
-frontend/.DS_Store
-frontend/.eslintcache
-frontend/*.log*
+editor/node_modules
+editor/dist
+editor/out
+editor/.DS_Store
+editor/.eslintcache
+editor/*.log*
