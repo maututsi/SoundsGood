@@ -25,7 +25,7 @@ FetchContent_MakeAvailable(portaudio)
 # --------------------------------------------------
 
 add_executable(soundsgood-engine
-    src/main.cpp
+    src/cli/main.cpp
 )
 
 target_link_libraries(
@@ -54,11 +54,11 @@ add_library(soundsgood-addon MODULE
     src/addon.cpp
 )
 
-# target_link_libraries(
-#     soundsgood-addon
-#     PRIVATE
-#     portaudio
-# )
+target_link_libraries(
+    soundsgood-addon
+    PRIVATE
+    portaudio
+)
 
 target_include_directories(
     soundsgood-addon
