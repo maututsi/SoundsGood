@@ -1,5 +1,7 @@
 # General
 node_modules
+.vs
+.vscode
 
 # Engine
 audio-engine/build
