@@ -1,0 +1,4 @@
+[submodule "audio-engine/external/JUCE"]
+	path = audio-engine/external/JUCE
+	url = https://github.com/juce-framework/JUCE.git
+	shallow = true
