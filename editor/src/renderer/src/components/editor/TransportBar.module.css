@@ -1,0 +1,40 @@
+.bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 64px;
+  margin-top: var(--space-5);
+  padding: 0 var(--space-10);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.75),
+    rgba(191, 238, 221, 0.35) 45%,
+    rgba(255, 255, 255, 0.75)
+  );
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.current {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+}
+
+.total {
+  color: var(--color-text-secondary);
+  font-size: var(--text-lg);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.play {
+  width: 48px;
+  height: 48px;
+}

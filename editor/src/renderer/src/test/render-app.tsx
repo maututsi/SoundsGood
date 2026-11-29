@@ -1,0 +1,89 @@
+import { render, type RenderResult } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { vi } from 'vitest'
+
+import type { EngineStatus } from '../../../shared/engine'
+import { AppProviders, AppRoutes } from '../App'
+import type { DataBackend } from '../data/backend'
+import { createMemoryBackend } from '../data/memory-backend'
+import { createMockData } from '../data/mock-data'
+import { clearPeaksCache } from '../engine/usePeaks'
+import type { AppData } from '../data/types'
+import { createFakeEngine, type FakeEngine } from './fake-engine'
+
+/** Fecha fija de las pruebas: miércoles 9 de septiembre de 2026, 12:00. */
+export const TEST_NOW = new Date(2026, 8, 9, 12, 0, 0)
+
+export const ENGINE_OK: EngineStatus = {
+  available: true,
+  version: { engine: '0.1.0', juce: 'JUCE v9.0.3' },
+  output: { deviceName: 'Bocinas (Windows Audio)', virtualDevice: false }
+}
+
+export interface RenderAppOptions {
+  route?: string
+  data?: Partial<AppData>
+  openProjectIds?: string[]
+  engine?: EngineStatus | Error
+  /** Reemplaza métodos del backend en memoria (p. ej. para simular fallos). */
+  backend?: Partial<DataBackend>
+  /** Carpeta que "elige" el usuario en el diálogo de la carpeta de guardado. */
+  nextSaveFolder?: string | null
+  /** Audios que "elige" el usuario en "Elige un sonido" (vacío = cancela). */
+  chosenFiles?: string[]
+}
+
+export interface RenderAppResult extends RenderResult {
+  backend: DataBackend
+  engine: FakeEngine
+}
+
+/**
+ * Monta la app completa (layout, rutas y estado) con un backend en memoria
+ * que empieza con los mismos datos que la pantalla. Fija la fecha en TEST_NOW
+ * para que los textos relativos ("hace 2 horas") sean estables.
+ */
+export function renderApp({
+  route = '/',
+  data,
+  openProjectIds = ['p1', 'p2'],
+  engine = ENGINE_OK,
+  backend: overrides,
+  nextSaveFolder,
+  chosenFiles
+}: RenderAppOptions = {}): RenderAppResult {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(TEST_NOW)
+
+  clearPeaksCache()
+  const fakeEngine = createFakeEngine({ status: engine, chosenFiles })
+  vi.stubGlobal('engine', fakeEngine)
+
+  const initialData: AppData = { ...createMockData(TEST_NOW), ...data }
+  const backend: DataBackend = {
+    ...createMemoryBackend({
+      projects: initialData.projects,
+      trash: initialData.trash,
+      settingsState: {
+        settings: initialData.settings,
+        saveFolderLabel: initialData.saveFolderLabel
+      },
+      nextSaveFolder,
+      now: () => new Date()
+    }),
+    ...overrides
+  }
+
+  const result = render(
+    <MemoryRouter initialEntries={[route]}>
+      <AppProviders
+        backend={backend}
+        initialData={initialData}
+        initialOpenProjectIds={openProjectIds}
+      >
+        <AppRoutes />
+      </AppProviders>
+    </MemoryRouter>
+  )
+  return { ...result, backend, engine: fakeEngine }
+}

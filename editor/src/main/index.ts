@@ -1,13 +1,29 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { registerData } from './data'
+import { registerEngine } from './engine'
+
+// SOUNDSGOOD_USER_DATA aísla la configuración en las pruebas de punta a punta.
+if (process.env.SOUNDSGOOD_USER_DATA) {
+  app.setPath('userData', process.env.SOUNDSGOOD_USER_DATA)
+}
 
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    // Tamaño del frame de los mockups de Figma.
+    width: 1280,
+    height: 832,
+    minWidth: 1100,
+    minHeight: 720,
+    title: 'Sounds Good',
+    backgroundColor: '#f5f4f8',
+    // Sin barra de título: el fondo llega hasta arriba y los botones de la
+    // ventana se dibujan encima (la franja superior de la app es arrastrable).
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#17151f', height: 40 },
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -38,7 +54,7 @@ function createWindow(): void {
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
 
@@ -49,8 +65,8 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
+  const { projects } = await registerData()
+  registerEngine(projects)
 
   createWindow()
 

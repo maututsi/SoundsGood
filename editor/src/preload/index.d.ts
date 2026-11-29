@@ -1,8 +1,13 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 
+import type { EngineBridge } from '../shared/engine'
+import type { ProjectsBridge, SettingsBridge } from '../shared/projects'
+
 declare global {
   interface Window {
     electron: ElectronAPI
-    api: unknown
+    engine: EngineBridge
+    projects: ProjectsBridge
+    settings: SettingsBridge
   }
 }

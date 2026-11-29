@@ -1,64 +1,148 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.22)
 
-project(SoundsGoodEngine)
+project(SoundsGoodEngine VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# --------------------------------------------------
-# PortAudio
-# --------------------------------------------------
+# Los fuentes están en UTF-8 (comentarios, mensajes y nombres de pruebas en español).
+# Sin esto MSVC los lee con la página de códigos de Windows y rompe los acentos.
+add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 
-include(FetchContent)
+option(SOUNDSGOOD_BUILD_TESTS "Compilar las pruebas de C++ (Catch2)" ON)
+option(SOUNDSGOOD_BUILD_CLI "Compilar el CLI del motor (fuera de alcance este semestre)" OFF)
 
-FetchContent_Declare(
-    portaudio
-    GIT_REPOSITORY https://github.com/PortAudio/portaudio.git
-    GIT_TAG a4dbf68c51fd32734f32657db64849aac24739e7
-)
-
-FetchContent_MakeAvailable(portaudio)
-
+if(MINGW)
+    message(FATAL_ERROR
+        "JUCE no soporta MinGW. Configura el proyecto con MSVC, por ejemplo:\n"
+        "  cmake -S audio-engine -B audio-engine/build -G \"Visual Studio 18 2026\"")
+endif()
 
 # --------------------------------------------------
-# Standalone executable
+# JUCE
 # --------------------------------------------------
 
-add_executable(soundsgood-engine
-    src/main.cpp
-)
+if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE/CMakeLists.txt)
+    message(FATAL_ERROR
+        "No se encontró JUCE. Descarga el submódulo con:\n"
+        "  git submodule update --init --recursive")
+endif()
+
+add_subdirectory(external/JUCE)
+
+# Los módulos de JUCE se compilan una sola vez en esta librería estática,
+# que después comparten el addon de Node y las pruebas.
+add_library(soundsgood-juce STATIC)
 
 target_link_libraries(
-    soundsgood-engine
+    soundsgood-juce
     PRIVATE
-    portaudio
+    juce::juce_audio_basics
+    juce::juce_audio_devices
+    juce::juce_audio_formats
+    juce::juce_dsp
+    PUBLIC
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags
+)
+
+target_compile_definitions(
+    soundsgood-juce
+    PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    INTERFACE
+    $<TARGET_PROPERTY:soundsgood-juce,COMPILE_DEFINITIONS>
 )
 
 target_include_directories(
-    soundsgood-engine
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/../node_modules/node-addon-api
-    ${CMAKE_SOURCE_DIR}/../node-headers/include/node
+    soundsgood-juce
+    INTERFACE
+    $<TARGET_PROPERTY:soundsgood-juce,INCLUDE_DIRECTORIES>
 )
 
-add_custom_command(TARGET soundsgood-engine POST_BUILD
-    COMMAND ${CMAKE_COMMAND} 
-    -E copy_if_different $<TARGET_FILE:portaudio> $<TARGET_FILE_DIR:soundsgood-engine> 
+set_target_properties(soundsgood-juce PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
 )
+
+# --------------------------------------------------
+# Motor
+#   soundsgood-core:  modelo del proyecto (C++ puro, sin JUCE)
+#   soundsgood-audio: decodificación, reproducción, salida de audio y la capa api/
+# --------------------------------------------------
+
+add_library(soundsgood-core STATIC
+    src/core/model/project.cpp
+)
+
+target_include_directories(
+    soundsgood-core
+    PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+set_target_properties(soundsgood-core PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+)
+
+add_library(soundsgood-audio STATIC
+    src/audio/analysis/waveform_peaks.cpp
+    src/audio/audio_engine.cpp
+    src/audio/devices/device_service.cpp
+    src/audio/playback/playback_graph.cpp
+    src/audio/playback/timeline_renderer.cpp
+    src/audio/playback/transport.cpp
+    src/audio/sources/audio_decoder.cpp
+    src/api/engine_api.cpp
+)
+
+target_link_libraries(
+    soundsgood-audio
+    PUBLIC
+    soundsgood-core
+    soundsgood-juce
+)
+
+target_compile_definitions(
+    soundsgood-audio
+    PRIVATE
+    SOUNDSGOOD_VERSION="${PROJECT_VERSION}"
+)
+
+set_target_properties(soundsgood-audio PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+)
+
+# --------------------------------------------------
+# CLI (desactivado por defecto)
+# --------------------------------------------------
+
+if(SOUNDSGOOD_BUILD_CLI)
+    add_executable(soundsgood-engine
+        src/cli/main.cpp
+    )
+
+    target_link_libraries(
+        soundsgood-engine
+        PRIVATE
+        soundsgood-juce
+    )
+endif()
 
 # --------------------------------------------------
 # Node.js native addon
 # --------------------------------------------------
 
 add_library(soundsgood-addon MODULE
-    src/addon.cpp
+    src/addon/addon.cpp
+    lib/win_delay_load_hook.cpp
 )
 
-# target_link_libraries(
-#     soundsgood-addon
-#     PRIVATE
-#     portaudio
-# )
+target_link_libraries(
+    soundsgood-addon
+    PRIVATE
+    soundsgood-audio
+)
 
 target_include_directories(
     soundsgood-addon
@@ -67,10 +151,34 @@ target_include_directories(
     ${CMAKE_SOURCE_DIR}/../node-headers/include/node
 )
 
+# Import library de N-API generada a partir del .def con lib.exe de MSVC
+set(NODE_NAPI_DEF ${CMAKE_CURRENT_SOURCE_DIR}/lib/node-napi.def)
+set(NODE_NAPI_LIB ${CMAKE_CURRENT_BINARY_DIR}/node-napi.lib)
+
+add_custom_command(
+    OUTPUT ${NODE_NAPI_LIB}
+    COMMAND ${CMAKE_AR} /nologo /machine:x64 /def:${NODE_NAPI_DEF} /out:${NODE_NAPI_LIB}
+    DEPENDS ${NODE_NAPI_DEF}
+    COMMENT "Generando import library de N-API"
+)
+
+add_custom_target(node-napi-lib DEPENDS ${NODE_NAPI_LIB})
+add_dependencies(soundsgood-addon node-napi-lib)
+
 target_link_libraries(
     soundsgood-addon
     PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libnode-napi.a
+    ${NODE_NAPI_LIB}
+    delayimp
+)
+
+# node-napi.lib apunta a "node.exe", pero en Electron el proceso se llama distinto.
+# Se pospone la carga para que lib/win_delay_load_hook.cpp la redirija al
+# ejecutable actual (node.exe o electron.exe).
+target_link_options(
+    soundsgood-addon
+    PRIVATE
+    /DELAYLOAD:node.exe
 )
 
 set_target_properties(soundsgood-addon PROPERTIES
@@ -78,7 +186,50 @@ set_target_properties(soundsgood-addon PROPERTIES
     SUFFIX ".node"
 )
 
-add_custom_command(TARGET soundsgood-addon POST_BUILD
-    COMMAND ${CMAKE_COMMAND} 
-    -E copy_if_different $<TARGET_FILE:portaudio> $<TARGET_FILE_DIR:soundsgood-addon> 
-)
+# --------------------------------------------------
+# Pruebas de C++ (Catch2 + CTest)
+# --------------------------------------------------
+
+if(SOUNDSGOOD_BUILD_TESTS)
+    if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/external/Catch2/CMakeLists.txt)
+        message(FATAL_ERROR
+            "No se encontró Catch2. Descarga el submódulo con:
+"
+            "  git submodule update --init --recursive")
+    endif()
+
+    enable_testing()
+
+    add_subdirectory(external/Catch2)
+    list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/external/Catch2/extras)
+    include(Catch)
+
+    add_executable(soundsgood-tests
+        tests/cpp/audio_decoder_tests.cpp
+        tests/cpp/engine_api_tests.cpp
+        tests/cpp/graph_exchange_tests.cpp
+        tests/cpp/import_tests.cpp
+        tests/cpp/project_model_tests.cpp
+        tests/cpp/test_signals.cpp
+        tests/cpp/timeline_renderer_tests.cpp
+        tests/cpp/transport_tests.cpp
+        tests/cpp/waveform_peaks_tests.cpp
+        tests/cpp/utf8.manifest
+    )
+
+    target_link_libraries(
+        soundsgood-tests
+        PRIVATE
+        soundsgood-audio
+        Catch2::Catch2WithMain
+    )
+
+    target_compile_definitions(
+        soundsgood-tests
+        PRIVATE
+        SOUNDSGOOD_EXPECTED_VERSION="${PROJECT_VERSION}"
+        SOUNDSGOOD_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../test-fixtures"
+    )
+
+    catch_discover_tests(soundsgood-tests)
+endif()

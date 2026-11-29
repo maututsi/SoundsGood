@@ -1,0 +1,110 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import type { EngineProjectState } from '../../shared/engine'
+import { createEngineController } from './engine-controller'
+import type { EngineAddon } from './engine-service'
+
+function state(length: number, tracks = 1): EngineProjectState {
+  return {
+    id: 'p1',
+    sampleRate: 48000,
+    length,
+    sources: [],
+    tracks: Array.from({ length: tracks }, (_, i) => ({
+      id: `t${i}`,
+      name: `pista ${i}`,
+      muted: false,
+      clips: []
+    }))
+  }
+}
+
+function setup(): {
+  addon: EngineAddon
+  projects: { folderOf: ReturnType<typeof vi.fn>; updateDuration: ReturnType<typeof vi.fn> }
+  chooseAudioFiles: ReturnType<typeof vi.fn>
+  controller: ReturnType<typeof createEngineController>
+} {
+  let imported = 0
+  const addon = {
+    openProject: vi.fn(() => state(0, imported)),
+    importFile: vi.fn(async () => {
+      imported++
+      return state(96000 * imported, imported)
+    }),
+    setActiveProject: vi.fn(() => ({
+      projectId: 'p1',
+      playing: false,
+      position: 0,
+      length: 0,
+      sampleRate: 48000
+    })),
+    getPeaks: vi.fn(async () => new Float32Array(4))
+  } as unknown as EngineAddon
+  const projects = {
+    folderOf: vi.fn(async () => 'C:/Docs/SoundsGood/Demo.sgproj'),
+    updateDuration: vi.fn(async () => undefined)
+  }
+  const chooseAudioFiles = vi.fn(async () => [] as string[])
+  const controller = createEngineController({
+    addon: () => addon,
+    projects,
+    chooseAudioFiles
+  })
+  return { addon, projects, chooseAudioFiles, controller }
+}
+
+describe('engine controller', () => {
+  it('abre el proyecto en su carpeta', async () => {
+    const { addon, controller } = setup()
+
+    await controller.openProject('p1')
+    expect(addon.openProject).toHaveBeenCalledWith('p1', 'C:/Docs/SoundsGood/Demo.sgproj')
+  })
+
+  it('importar abre el proyecto si hace falta y guarda la duración en segundos', async () => {
+    const { addon, projects, controller } = setup()
+
+    const result = await controller.importFile('p1', 'C:/audio/voz.wav')
+
+    expect(addon.openProject).toHaveBeenCalled()
+    expect(addon.importFile).toHaveBeenCalledWith('p1', 'C:/audio/voz.wav')
+    expect(projects.updateDuration).toHaveBeenCalledWith('p1', 2)
+    expect(result.tracks).toHaveLength(1)
+  })
+
+  it('si importar falla no toca la duración', async () => {
+    const { addon, projects, controller } = setup()
+    vi.mocked(addon.importFile).mockRejectedValueOnce(new Error('No se pudo abrir notas.txt'))
+
+    await expect(controller.importFile('p1', 'C:/notas.txt')).rejects.toThrow('No se pudo abrir')
+    expect(projects.updateDuration).not.toHaveBeenCalled()
+  })
+
+  it('elegir varios archivos los importa en orden y regresa el último estado', async () => {
+    const { addon, chooseAudioFiles, controller } = setup()
+    chooseAudioFiles.mockResolvedValueOnce(['C:/a.wav', 'C:/b.wav'])
+
+    const result = await controller.chooseAndImport('p1')
+
+    expect(vi.mocked(addon.importFile).mock.calls.map((call) => call[1])).toEqual([
+      'C:/a.wav',
+      'C:/b.wav'
+    ])
+    expect(result?.tracks).toHaveLength(2)
+  })
+
+  it('cancelar el diálogo no importa nada', async () => {
+    const { addon, controller } = setup()
+
+    expect(await controller.chooseAndImport('p1')).toBeNull()
+    expect(addon.importFile).not.toHaveBeenCalled()
+  })
+
+  it('activar un proyecto lo abre primero', async () => {
+    const { addon, controller } = setup()
+
+    await controller.setActiveProject('p1')
+    expect(addon.openProject).toHaveBeenCalledBefore(vi.mocked(addon.setActiveProject))
+  })
+})

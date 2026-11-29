@@ -1,0 +1,58 @@
+.editor {
+  padding: var(--space-6) var(--space-10) var(--space-8);
+}
+
+.record {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.recordHint {
+  color: var(--color-text-secondary);
+}
+
+.recordDot {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--color-record);
+}
+
+.missing {
+  color: var(--color-text-secondary);
+}
+
+.dragging {
+  outline: 2px dashed var(--color-lilac);
+  outline-offset: -8px;
+}
+
+.notice {
+  margin-bottom: var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.dismiss {
+  display: inline-flex;
+  padding: 2px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+}

@@ -1,0 +1,114 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  height: 37px;
+  padding: 0 var(--space-3) 0 var(--space-6);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: var(--radius-md);
+  background: rgba(250, 250, 252, 0.85);
+  box-shadow: 0 1px 3px rgba(60, 40, 80, 0.06);
+  -webkit-app-region: no-drag;
+}
+
+/* Si hay muchas pestañas, la lista se desplaza y el botón + queda siempre visible. */
+.list {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 27px;
+  padding-right: 4px;
+  border-radius: 7px;
+}
+
+.active {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 4px 0 8px;
+  border: none;
+  background: none;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+}
+
+.dot[data-color='pink'] {
+  background: var(--color-pink);
+}
+
+.dot[data-color='lilac'] {
+  background: var(--color-lilac);
+}
+
+.dot[data-color='sky'] {
+  background: var(--color-sky);
+}
+
+.dot[data-color='mint'] {
+  background: var(--color-mint);
+}
+
+.dot[data-color='butter'] {
+  background: var(--color-butter);
+}
+
+.close,
+.add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+}
+
+.close {
+  width: 22px;
+  height: 22px;
+  margin-left: 6px;
+  opacity: 0.75;
+}
+
+.close:hover {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.18);
+}
+
+.add {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+}
+
+.add:hover {
+  background: rgba(23, 21, 31, 0.06);
+}

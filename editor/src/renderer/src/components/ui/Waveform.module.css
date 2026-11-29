@@ -1,0 +1,5 @@
+.waveform {
+  display: block;
+  width: 100%;
+  fill: var(--color-wave);
+}

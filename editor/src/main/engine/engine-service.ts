@@ -1,0 +1,89 @@
+// Carga el addon del motor de audio y guarda si está disponible.
+// No depende de Electron para poder probarse con Vitest.
+
+import type {
+  EngineOutput,
+  EngineProjectState,
+  EngineStatus,
+  EngineVersion,
+  TransportState
+} from '../../shared/engine'
+
+/** Funciones que exporta soundsgood-addon.node. */
+export interface EngineAddon {
+  getVersion(): EngineVersion
+  startOutput(forceVirtual: boolean): EngineOutput
+  openProject(projectId: string, folder: string): EngineProjectState
+  getProject(projectId: string): EngineProjectState
+  importFile(projectId: string, path: string): Promise<EngineProjectState>
+  getPeaks(projectId: string, sourceId: string, samplesPerPeak: number): Promise<Float32Array>
+  setActiveProject(projectId: string): TransportState
+  play(): TransportState
+  pause(): TransportState
+  seek(seconds: number): TransportState
+  getTransport(): TransportState
+  onTransport(callback: (state: TransportState) => void): void
+  shutdown(): void
+}
+
+export interface EngineServiceDeps {
+  fileExists: (path: string) => boolean
+  loadAddon: (path: string) => unknown
+  /** Usar la salida virtual aunque haya tarjeta de sonido (pruebas). */
+  forceVirtualOutput?: boolean
+  log?: (message: string) => void
+}
+
+export interface EngineService {
+  status(): EngineStatus
+  /** El addon cargado. Lanza un error si el motor no está disponible. */
+  addon(): EngineAddon
+}
+
+function error_message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+export function createEngineService(addonPath: string, deps: EngineServiceDeps): EngineService {
+  let addon: EngineAddon | null = null
+  let status: EngineStatus
+
+  if (!deps.fileExists(addonPath)) {
+    status = {
+      available: false,
+      error:
+        `No se encontró el motor de audio en ${addonPath}. ` +
+        'Compílalo con "npm run build:engine" dentro de editor/.'
+    }
+  } else {
+    try {
+      addon = deps.loadAddon(addonPath) as EngineAddon
+      const version = addon.getVersion()
+
+      // Sin salida de audio el motor igual sirve para importar y dibujar; solo no suena.
+      let output: EngineOutput | null = null
+      try {
+        output = addon.startOutput(deps.forceVirtualOutput ?? false)
+      } catch (error) {
+        deps.log?.(`No se pudo iniciar la salida de audio: ${error_message(error)}`)
+      }
+      status = { available: true, version, output }
+    } catch (error) {
+      addon = null
+      status = {
+        available: false,
+        error: `No se pudo cargar el motor de audio (${addonPath}): ${error_message(error)}`
+      }
+    }
+  }
+
+  return {
+    status: () => status,
+    addon: () => {
+      if (addon === null) {
+        throw new Error(status.available ? 'Motor no inicializado' : status.error)
+      }
+      return addon
+    }
+  }
+}

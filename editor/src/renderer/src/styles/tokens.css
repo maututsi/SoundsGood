@@ -1,0 +1,113 @@
+/*
+ * Tokens de diseño de Sounds Good, tomados de los mockups de Figma (mockups/).
+ * Los mockups están exportados a 2x: el frame mide 1280 × 832 px.
+ */
+
+:root {
+  /* Tipografía */
+  --font-display: 'Space Grotesk Variable', system-ui, sans-serif;
+  --font-body: 'Inter Variable', system-ui, sans-serif;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --text-display: 40px;
+
+  /* Colores base */
+  --color-bg: #f5f4f8;
+  --color-text: #0b0a0d;
+  --color-text-secondary: #6e6a78;
+  --color-text-muted: #9a96a3;
+  --color-ink: #000000;
+  --color-ink-soft: #17151f;
+  --color-on-ink: #ffffff;
+  --color-white: #ffffff;
+  --color-line: rgba(23, 21, 31, 0.12);
+  --color-line-strong: rgba(23, 21, 31, 0.22);
+  --color-wave: #47444d;
+  --color-danger: #dc2626;
+  --color-danger-strong: #ff0004;
+  --color-record: #ff8888;
+  --color-track: #d4cfde;
+
+  /* Superficies de vidrio */
+  --surface-glass: rgba(255, 255, 255, 0.5);
+  --surface-glass-strong: rgba(255, 255, 255, 0.72);
+  --surface-modal: #f5f4f8;
+  --surface-input: rgba(255, 255, 255, 0.85);
+  --glass-blur: 24px;
+
+  /* Acentos iridiscentes */
+  --color-pink: #ffb3de;
+  --color-lilac: #c7b5ff;
+  --color-sky: #9fdfff;
+  --color-aqua: #a8e7ea;
+  --color-mint: #bfeedd;
+  --color-butter: #fee09c;
+
+  --gradient-border: linear-gradient(
+    180deg,
+    var(--color-pink) 0%,
+    var(--color-lilac) 30%,
+    var(--color-sky) 62%,
+    var(--color-butter) 100%
+  );
+  --gradient-soft: linear-gradient(
+    100deg,
+    rgba(255, 179, 222, 0.5) 0%,
+    rgba(199, 181, 255, 0.4) 45%,
+    rgba(159, 223, 255, 0.45) 75%,
+    rgba(191, 238, 221, 0.45) 100%
+  );
+  --gradient-orb: linear-gradient(
+    135deg,
+    rgba(255, 179, 222, 0.55) 0%,
+    rgba(199, 181, 255, 0.45) 35%,
+    rgba(159, 223, 255, 0.5) 65%,
+    rgba(191, 238, 221, 0.55) 100%
+  );
+
+  /* Forma */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-full: 999px;
+  --border-width: 1.5px;
+
+  --shadow-card: 0 8px 20px rgba(60, 40, 80, 0.12);
+  --shadow-soft: 0 4px 10px rgba(60, 40, 80, 0.1);
+  --shadow-modal: 0 24px 60px rgba(60, 40, 80, 0.18);
+
+  /* Espaciado */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Layout (medidas de los mockups) */
+  --layout-sidebar-left: 44px;
+  --layout-sidebar-width: 300px;
+  --layout-top: 66px;
+  --layout-content-gap: 66px;
+  --layout-titlebar: 52px;
+
+  --transition-fast: 120ms ease;
+}
+
+/* Ventanas angostas (el mínimo es 1100 px): menú lateral y márgenes más chicos
+   para que el contenido no se apriete. Desde 1240 px se usan las medidas del diseño. */
+@media (max-width: 1239px) {
+  :root {
+    --layout-sidebar-left: 28px;
+    --layout-sidebar-width: 240px;
+    --layout-content-gap: 40px;
+  }
+}

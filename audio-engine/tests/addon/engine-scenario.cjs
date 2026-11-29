@@ -1,0 +1,92 @@
+// Escenario completo del motor desde JS. Lo corren las pruebas en Node y dentro
+// de electron.exe, e imprime un JSON con lo que pasó para que la prueba lo revise.
+//
+//   node engine-scenario.cjs <ruta del addon> <carpeta temporal>
+
+const fs = require('fs')
+const path = require('path')
+
+const [addonPath, workDir] = process.argv.slice(2)
+const addon = require(addonPath)
+
+/** WAV estéreo de 16 bits con un seno de 440 Hz. */
+function writeWav(file, seconds, sampleRate = 48000) {
+  const frames = Math.round(seconds * sampleRate)
+  const data = Buffer.alloc(frames * 4)
+  for (let i = 0; i < frames; i++) {
+    const value = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 0.5 * 32767)
+    data.writeInt16LE(value, i * 4)
+    data.writeInt16LE(value, i * 4 + 2)
+  }
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0)
+  header.writeUInt32LE(36 + data.length, 4)
+  header.write('WAVE', 8)
+  header.write('fmt ', 12)
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20) // PCM
+  header.writeUInt16LE(2, 22) // canales
+  header.writeUInt32LE(sampleRate, 24)
+  header.writeUInt32LE(sampleRate * 4, 28)
+  header.writeUInt16LE(4, 32)
+  header.writeUInt16LE(16, 34)
+  header.write('data', 36)
+  header.writeUInt32LE(data.length, 40)
+  fs.writeFileSync(file, Buffer.concat([header, data]))
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function main() {
+  const result = {}
+  const projectFolder = path.join(workDir, 'Demo.sgproj')
+  const wav = path.join(workDir, 'voz de prueba.wav')
+  writeWav(wav, 2)
+
+  result.output = addon.startOutput(true)
+  result.opened = addon.openProject('p1', projectFolder)
+
+  const imported = await addon.importFile('p1', wav)
+  result.imported = imported
+  result.copied = fs.existsSync(path.join(projectFolder, 'audio', 'voz de prueba.wav'))
+
+  try {
+    await addon.importFile('p1', path.join(workDir, 'no-existe.wav'))
+    result.missingError = null
+  } catch (error) {
+    result.missingError = error.message
+  }
+
+  const peaks = await addon.getPeaks('p1', imported.sources[0].id, 960)
+  result.peaks = { isFloat32Array: peaks instanceof Float32Array, length: peaks.length, max: Math.max(...peaks) }
+
+  const events = []
+  addon.onTransport((state) => events.push(state))
+  addon.setActiveProject('p1')
+  result.playing = addon.play()
+  await sleep(400)
+  result.afterPlay = addon.getTransport()
+  result.paused = addon.pause()
+  result.seeked = addon.seek(1.5)
+  await sleep(100)
+  result.events = {
+    count: events.length,
+    sawPlaying: events.some((e) => e.playing),
+    last: events[events.length - 1]
+  }
+
+  addon.shutdown()
+  try {
+    addon.play()
+    result.afterShutdownError = null
+  } catch (error) {
+    result.afterShutdownError = error.message
+  }
+
+  process.stdout.write(JSON.stringify(result))
+}
+
+main().catch((error) => {
+  process.stderr.write(String(error && error.stack ? error.stack : error))
+  process.exit(1)
+})

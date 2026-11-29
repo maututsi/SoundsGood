@@ -1,0 +1,227 @@
+# Plan de desarrollo de Sounds Good
+
+Plan por etapas para llegar a la app de los mockups (`mockups/`). La arquitectura del motor de audio está en [`arquitectura-motor.md`](arquitectura-motor.md).
+
+**Alcance de este semestre:** solo la app de Electron (el CLI del motor queda fuera), un backend que corre en local con Docker, y exportación a formatos sencillos (WAV, FLAC y OGG).
+
+---
+
+## Regla de pruebas
+
+**Cada incremento que agregue comportamiento lleva al menos una prueba automática que lo cubra.** Un incremento sin prueba no está terminado. Cada paso de este plan indica qué prueba lo cierra.
+
+| Capa | Herramienta | Qué se prueba | Comando |
+|---|---|---|---|
+| Motor C++ (`core/`, `audio/`) | Catch2 + CTest | Modelo, comandos, mezcla, DSP, grabación y exportación. El audio se prueba **sin tarjeta de sonido**: se renderiza offline una señal conocida (p. ej. un seno) y se comparan las muestras | `ctest --test-dir <build> -C Release` |
+| Addon N-API | `node:test` | Que el `.node` cargue en Node y en `electron.exe`, y que la API de JS responda | `npm test` en `audio-engine/` |
+| Proceso principal de Electron | Vitest | Servicios de TS (proyectos en disco, papelera, configuración) usando carpetas temporales | `npm test` en `editor/` |
+| Componentes de React | Vitest + Testing Library | Estados visuales e interacción de cada componente | `npm test` en `editor/` |
+| App completa (E2E) | Playwright (modo Electron) | Flujos de punta a punta: navegar, importar, grabar, exportar | `npm run test:e2e` en `editor/` |
+| Backend | Vitest + Supertest | Endpoints contra una BD real levantada con Docker | `npm test` en `backend/` |
+
+Las pruebas de punta a punta usan carpetas temporales (`SOUNDSGOOD_USER_DATA` y `SOUNDSGOOD_DOCUMENTS`), así que nunca tocan los proyectos reales.
+
+Archivos de audio de prueba: `test-fixtures/` en la raíz, con audios cortos y de licencia libre (o generados) en cada formato soportado.
+
+---
+
+## Etapa 0 · Cimientos: conectar el motor con Electron
+
+**Objetivo:** que la app de Electron cargue el addon, llame una función del motor y lo muestre en pantalla, con la infraestructura de pruebas lista.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 0.1 | ✅ Delay-load hook para que el addon cargue en `electron.exe` (`lib/win_delay_load_hook.cpp`) | ✅ `audio-engine/tests/addon/addon-load.test.mjs`: carga el addon en Node y en `electron.exe` |
+| 0.2 | ✅ `audio-engine/scripts/cmake.mjs` encuentra el CMake de Visual Studio, configura y compila. `npm run build:engine` en `editor/` compila el addon y lo copia a `editor/resources/engine/` | ✅ Lo cubre 0.4 |
+| 0.3 | ✅ `src/main/engine/` carga el addon; `ipcMain.handle` + preload (`contextBridge`) exponen `window.engine` con los tipos de `src/shared/engine.ts`. El motor expone `getVersion()` a través de la capa `api/` | ✅ Vitest: `engine-service.test.ts` (carga correcta, falta el `.node`, error al cargar) y `App.test.tsx` |
+| 0.4 | ✅ Vitest (proyectos `main` y `renderer`) y Playwright en `editor/` | ✅ Playwright: `e2e/app.spec.ts` abre la app y ve la versión que regresa el motor |
+| 0.5 | ✅ Catch2 v3.16.1 como submódulo y target `soundsgood-tests` con CTest. Se compila con `/utf-8` y un manifiesto UTF-8 para que los nombres de prueba en español funcionen | ✅ `tests/cpp/engine_api_tests.cpp` |
+| 0.6 | ✅ El CLI solo se compila con `SOUNDSGOOD_BUILD_CLI=ON`; README del motor y del editor actualizados | ✅ Lo cubre 0.5 (el build sigue pasando) |
+| 0.7 | ✅ GitHub Actions (`.github/workflows/pruebas.yml`) en `windows-latest`: compila y corre todas las pruebas en cada push y en cada PR hacia main | La propia corrida del workflow (pendiente de verla en GitHub) |
+
+**Terminada cuando:** `npm run dev` abre la app mostrando un dato que viene de C++ y todas las pruebas pasan.
+
+---
+
+## Etapa 1 · Interfaz base y navegación (sin audio)
+
+**Objetivo:** que la app se vea como los mockups, con navegación funcional y datos de ejemplo.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 1.1 | ✅ Tokens de diseño (`styles/tokens.css`) con medidas y colores tomados de los PNG de los mockups: fondo con manchas de color, borde iridiscente (`.iridescent`), radios, sombras y tipografías (Space Grotesk e Inter como paquetes de npm, funcionan sin internet). Por debajo de 1240 px el menú lateral se angosta | ✅ Revisión visual con capturas a 1280 y 1100 px contra los mockups |
+| 1.2 | ✅ `components/ui/`: `Button`, `IconButton`, `Card`, `SearchInput`, `SegmentedControl` (radio group con flechas), `Toggle`, `Select`, `Modal` (fondo desenfocado, Escape, clic fuera, regresa el foco), `Waveform` y `DropZone` | ✅ `controls.test.tsx`, `Modal.test.tsx`, `Waveform.test.tsx` |
+| 1.3 | ✅ `components/layout/`: `Sidebar`, `ProjectTabs` (cada pestaña conserva su color; al cerrar la activa pasa a la vecina) y `AppLayout` | ✅ `App.test.tsx` |
+| 1.4 | ✅ React Router con `HashRouter`; rutas `/`, `/proyectos`, `/sonidos`, `/papelera`, `/cuenta` y `/proyecto/:projectId` | ✅ Playwright: recorre todo el menú lateral |
+| 1.5 | ✅ Inicio, Mis proyectos (búsqueda, filtros, favoritos), Sonidos (biblioteca y tus audios, paginados), Papelera (restaurar, eliminar, vaciar con confirmación), Cuenta y configuración y la página vacía del proyecto. Los datos de ejemplo viven en `data/AppDataContext.tsx` con acciones en memoria que la etapa 2 reemplaza | ✅ `pages.test.tsx` (estados vacíos y con datos) y `format.test.ts` |
+| 1.6 | ✅ Ventana de 1280 × 832 (mínimo 1100 × 720) sin barra de título: la franja superior se puede arrastrar y los botones de Windows van encima | ✅ Lo cubre Playwright (la app abre) |
+
+**Terminada cuando:** se puede recorrer toda la app como en Figma, aunque nada sea real todavía.
+
+---
+
+## Etapa 2 · Proyectos en disco (TypeScript)
+
+**Objetivo:** que crear, listar, renombrar, marcar como favorito, mandar a la papelera, restaurar y borrar proyectos funcione con archivos reales.
+
+Cada proyecto es una carpeta `Nombre.sgproj/` dentro de la carpeta de guardado (por defecto `Documentos/SoundsGood`):
+- `project.json`: la edición (pistas y clips). **Lo escribe el motor** a partir de la etapa 5.
+- `meta.json`: nombre, favorito, fechas, duración y picos de la miniatura. Lo escribe TypeScript.
+- `audio/`: grabaciones y copias de los audios importados.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 2.1 | ✅ `src/shared/projects.ts`: `ProjectMeta`, `TrashEntry`, `Settings`, canales de IPC y `daysUntilPurge` (la misma regla para la pantalla y la purga) | ✅ `typecheck` y `shared/projects.test.ts` |
+| 2.2 | ✅ `src/main/projects/`: crear, listar, renombrar (la carpeta sigue al nombre, con nombres válidos en Windows y sin pisar otras) y favoritos. `meta.json` se escribe de forma atómica | ✅ `projects-service.test.ts` y `names.test.ts` con carpetas temporales |
+| 2.3 | ✅ Mover a `.trash/` con fecha, restaurar, borrar para siempre, vaciar y purgar al arrancar lo que cumplió 30 días | ✅ `projects-service.test.ts` con reloj simulado |
+| 2.4 | ✅ `src/main/settings/`: `settings.json` en la carpeta de datos de la app (valores inválidos se ignoran); "Cambiar" abre el diálogo nativo para elegir carpeta | ✅ `settings-service.test.ts` |
+| 2.5 | ✅ El renderer usa un `DataBackend` (IPC en la app, memoria en las pruebas). Los cambios se ven al instante y, si guardar falla, se avisa y se vuelve a leer el disco. Mis proyectos tiene el menú "…" con Renombrar y Mover a la papelera | ✅ Playwright: crear → Inicio → papelera → restaurar, y que los cambios sigan al reabrir la app. Vitest: `persistence.test.tsx`, `data.test.tsx`, `Menu.test.tsx` |
+| 2.6 | ✅ "Empezar un proyecto" y "+" crean el proyecto en disco y lo abren en una pestaña | ✅ Playwright |
+
+---
+
+## Etapa 3 · Importar y reproducir (motor)
+
+**Objetivo:** arrastrar un audio a un proyecto, ver su forma de onda y reproducirlo con el transporte.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 3.1 | ✅ CMake dividido en `soundsgood-core` (modelo, C++ puro) y `soundsgood-audio` (audio y api). Modelo mínimo: fuentes, pistas y clips en samples | ✅ `project_model_tests.cpp` |
+| 3.2 | ✅ `audio_decoder`: WAV, AIFF, FLAC, OGG y MP3 a 48 kHz (interpolador sinc con compensación de latencia; más de 2 canales se reducen a estéreo). **M4A no se puede**: el lector de Windows Media de JUCE solo acepta mp3/wma/wmv/asf | ✅ `audio_decoder_tests.cpp` con archivos generados en cada corrida. La de MP3 se salta hasta que exista `test-fixtures/sine-440hz-1s.mp3` |
+| 3.3 | ✅ `waveform_peaks` | ✅ `waveform_peaks_tests.cpp` (seno, silencio, impulso, estéreo) |
+| 3.4 | ✅ `playback_graph`, `timeline_renderer` y `graph_exchange` (publicación sin locks con hazard pointer: el hilo de audio nunca libera memoria) | ✅ `timeline_renderer_tests.cpp` (muestras exactas, por bloques) y `graph_exchange_tests.cpp` (incluye prueba de concurrencia) |
+| 3.5 | ✅ `transport` y `device_service`. Si no hay tarjeta de sonido (o con `SOUNDSGOOD_AUDIO_DEVICE=virtual`) usa una salida virtual que avanza al ritmo del tiempo real | ✅ `transport_tests.cpp` (bloques simulados, seek, fin, salida virtual) |
+| 3.6 | ✅ Addon: `openProject`, `importFile` y `getPeaks` (con `AsyncWorker`), `setActiveProject`, `play`/`pause`/`seek` y `onTransport` (`ThreadSafeFunction`, ~30 Hz). Importar copia el archivo a `audio/` del proyecto y guarda la duración en `meta.json` | ✅ `engine-scenario.test.mjs` en Node y `electron.exe`; Vitest: `engine-controller.test.ts` |
+| 3.7 | ✅ Arrastrar audios o "Elige un sonido" (diálogo del sistema hasta que llegue el modal de la etapa 5), pistas con forma de onda en canvas, regla, cursor, clic para mover el cursor, barra de transporte y Espacio para reproducir | ✅ Vitest: `editor.test.tsx` y `timeline.test.ts`. Playwright: importar → aparece el clip → play mueve el tiempo |
+
+---
+
+> Hasta la etapa 6 (guardar `project.json`), las pistas importadas viven en memoria: al cerrar la app el audio sigue en `audio/` del proyecto, pero hay que volver a importarlo.
+
+---
+
+## Etapa 4 · Edición
+
+**Objetivo:** varias pistas, mover, cortar, borrar y silenciar, con deshacer y rehacer.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 4.1 | Modelo `project` / `track` / `clip` en `core/` | Catch2: invariantes (sin clips con duración negativa ni ids repetidos) |
+| 4.2 | `command_history` + comandos: agregar o borrar pista y clip, mover clip, cortar y silenciar pista | Catch2: para cada comando, `apply` + `revert` deja el proyecto igual que antes; deshacer/rehacer en cadena |
+| 4.3 | Compilar el graph después de cada comando y publicarlo al hilo de audio sin locks | Catch2: render tras cortar = render original; render con pista silenciada = solo las demás |
+| 4.4 | API: `execute`, `undo`, `redo` regresando el `ProjectState` | `node:test`: secuencia de comandos desde JS |
+| 4.5 | UI: seleccionar clip, arrastrar entre pistas, herramienta Cortar en el cursor, silenciar, deshacer/rehacer (botones y Ctrl+Z / Ctrl+Y), zoom y scroll horizontal | Vitest: conversión píxeles ↔ tiempo según el zoom. Playwright: cortar → hay dos clips → deshacer → uno |
+
+---
+
+## Etapa 5 · Grabación y vista previa
+
+**Objetivo:** el flujo Grabar audio → Grabando → ¿Suena bien? → Usar / descartar, y la vista previa en Elegir sonidos.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 5.1 | `recorder`: entrada → FIFO → WAV en disco en un hilo aparte; nivel RMS atómico | Catch2: alimentar el recorder con bloques sintéticos (sin dispositivo) → el WAV contiene exactamente esas muestras; el RMS de un seno es el esperado |
+| 5.2 | Tomas temporales: `stopRecording` → toma; `commitTake` la mueve a `audio/` y agrega una pista; `discardTake` la borra | Catch2 + `node:test` |
+| 5.3 | `preview_player`: reproducir un archivo o una toma, independiente del transporte del proyecto | Catch2: posición y fin de reproducción |
+| 5.4 | UI: los tres modales; el anillo que reacciona al nivel y el cronómetro; "Elegir sonidos" con ▶ de vista previa y selección múltiple (por ahora con sonidos locales de ejemplo) | Vitest: transiciones entre estados del modal. Playwright: el flujo completo con el motor en modo de entrada simulada |
+
+Para las pruebas E2E el motor necesita un **modo de entrada simulada** que genere un tono en lugar de usar el micrófono. Se activa con una variable de entorno solo en pruebas.
+
+---
+
+## Etapa 6 · Guardar, abrir y pestañas
+
+**Objetivo:** los proyectos se guardan y se vuelven a abrir tal cual, y se puede trabajar con varios abiertos.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 6.1 | `project_serializer`: proyecto ↔ `project.json` con número de versión del formato | Catch2: ida y vuelta (guardar → abrir = mismo proyecto); JSON inválido da un error claro |
+| 6.2 | API `openProject` / `saveProject` / `closeProject` / `setActiveProject` | `node:test`: abrir, editar, guardar, cerrar, reabrir |
+| 6.3 | Autoguardado cada pocos segundos (según la configuración) y al cerrar una pestaña | Vitest con temporizadores simulados |
+| 6.4 | `meta.json` actualizado con duración y picos de la mezcla para las miniaturas de Inicio y Mis proyectos | Playwright: editar → volver a Inicio → la duración se actualiza |
+| 6.5 | Pestañas: cada una con su proyecto y su color; solo suena la activa | Playwright: dos proyectos abiertos, cambiar de pestaña conserva el estado de cada uno |
+
+---
+
+## Etapa 7 · Herramientas de clip
+
+**Objetivo:** Volumen, Desvanecer y Velocidad. Efectos se define al llegar aquí.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 7.1 | Diseñar los paneles de cada herramienta (no están en los mockups) | — |
+| 7.2 | `clip_processor`: ganancia en dB | Catch2: +6 dB ≈ ×2 de amplitud, con tolerancia |
+| 7.3 | Fades de entrada y salida (lineal y curva) | Catch2: valores de las muestras en el inicio, la mitad y el final del fade |
+| 7.4 | Velocidad 0.5×–2× sin cambiar el tono, con SoundTouch (D3) | Catch2: a 2× la duración es la mitad, la posición en la línea de tiempo se mantiene y la frecuencia de un seno no cambia |
+| 7.5 | Comandos de edición para cada herramienta (con deshacer) y su UI | `node:test` + Playwright por herramienta |
+| 7.6 | Efectos: lista a definir (ver D4) | Por definir junto con la lista |
+
+---
+
+## Etapa 8 · Exportar
+
+**Objetivo:** la pantalla "Compartir tu audio" genera un archivo real.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 8.1 | `exporter`: render offline de la mezcla en un hilo de trabajo, con progreso y cancelación | Catch2: el archivo exportado, decodificado de nuevo, coincide con el render offline (WAV y FLAC exactos; OGG por energía y duración) |
+| 8.2 | Formatos WAV (16/24 bits), FLAC y OGG Vorbis. Los tres niveles del mockup se traducen a calidad de OGG; en WAV/FLAC se muestran como profundidad de bits | Catch2: cada formato y nivel genera un archivo válido |
+| 8.3 | Estimación de tamaño | Catch2: estimado contra tamaño real, con tolerancia |
+| 8.4 | UI: niveles de calidad, nombre del archivo, carpeta (diálogo nativo), formato, resumen y "Exportar ahora" con barra de progreso | Playwright: exportar un proyecto con un fixture → el archivo existe |
+
+---
+
+## Etapa 9 · Backend local con Docker
+
+**Objetivo:** cuentas de usuario, biblioteca de sonidos, "Tus audios" (sin publicar y publicados) y compartidos, corriendo en local.
+
+Esta etapa no depende del motor: **puede avanzar en paralelo** desde que termine la etapa 1.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 9.1 | Crear `backend/` (Fastify + TypeScript) con `docker-compose.yml`: API, PostgreSQL y MinIO (D1) | La API responde `/health` dentro de Docker (prueba de humo) |
+| 9.2 | Esquema y migraciones: usuarios, sonidos (biblioteca y propios), proyectos compartidos | Pruebas de migración contra la BD de Docker |
+| 9.3 | Autenticación: registro, inicio de sesión, tokens | Supertest: registro, login, credenciales inválidas y ruta protegida sin token |
+| 9.4 | Biblioteca: catálogo por categorías (En tendencia, Música de fondo…), búsqueda y descarga; semilla con sonidos libres de derechos | Supertest: listar, buscar y descargar |
+| 9.5 | Tus audios: subir, listar, publicar y despublicar, borrar | Supertest con archivos de fixture |
+| 9.6 | Compartir proyectos (alcance a definir) | Supertest |
+| 9.7 | Cliente en el editor: pantalla de inicio de sesión (no está en los mockups), "Mi cuenta", Sonidos y Elegir sonidos con datos reales | Playwright contra el backend en Docker |
+
+---
+
+## Etapa 10 · Configuración
+
+**Objetivo:** completar "Cuenta y configuración".
+
+| # | Paso | Prueba |
+|---|---|---|
+| 10.1 | Audio y micrófono: listar y elegir dispositivos de entrada y salida (motor) | `node:test`: `listDevices` regresa una lista válida; elegir un dispositivo inexistente da un error claro |
+| 10.2 | Apariencia Claro / Oscuro / Automático (falta diseñar el tema oscuro) | Vitest: el tema sigue la preferencia del sistema en Automático |
+| 10.3 | Idioma (ver D6) | Vitest: cambiar idioma cambia los textos |
+| 10.4 | Atajos de teclado (lista y, si se decide, personalización) | Vitest |
+| 10.5 | Consejos al pasar el cursor | Vitest: se muestran o no según la configuración |
+
+---
+
+## Etapa 11 · Empaquetado
+
+**Objetivo:** un instalador de Windows que funcione en una máquina limpia.
+
+| # | Paso | Prueba |
+|---|---|---|
+| 11.1 | electron-builder: incluir el `.node` fuera del asar (`asarUnpack`) y las DLL que necesite | Playwright contra la app empaquetada (prueba de humo) |
+| 11.2 | Instalador `npm run build:win` | Instalar en una máquina o VM sin Visual Studio y correr la prueba de humo |
+
+---
+
+## Decisiones
+
+| # | Tema | Estado |
+|---|---|---|
+| D1 | Stack del backend: Node + TypeScript (Fastify), PostgreSQL y MinIO (almacenamiento compatible con S3), todo en `docker-compose`. Usar TypeScript permite compartir tipos con el editor | ✅ Decidido |
+| D2 | Tipografías: Space Grotesk (títulos) e Inter (texto). Colores, medidas y tamaños se sacaron de los PNG de los mockups (`styles/tokens.css`) | ✅ Decidido; ajustar si Figma tiene valores distintos |
+| D3 | Velocidad sin cambiar el tono con SoundTouch (LGPL, enlazada como DLL), procesando el clip en segundo plano cuando cambia la velocidad | ✅ Decidido |
+| D4 | Lista de efectos y si se aplican por clip o por pista | Al llegar a la etapa 7 |
+| D5 | Pantallas sin diseño: paneles de herramientas, inicio de sesión, tema oscuro, filtro, pestañas Audio y micrófono / Mi cuenta / Atajos. (El menú "…" y el diálogo de renombrar ya se hicieron con el estilo de la app en la etapa 2) | Diseñar antes de su etapa |
+| D6 | Idiomas que se soportan además de español | Por decidir |
+| D7 | Licencia del proyecto: JUCE 9 es AGPLv3 o comercial. Si se distribuye la app con la licencia AGPL, el código de Sounds Good tiene que publicarse bajo AGPLv3 | Tenerlo en cuenta si la app se distribuye |

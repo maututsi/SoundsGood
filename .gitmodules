@@ -1,0 +1,8 @@
+[submodule "audio-engine/external/JUCE"]
+	path = audio-engine/external/JUCE
+	url = https://github.com/juce-framework/JUCE.git
+	shallow = true
+[submodule "audio-engine/external/Catch2"]
+	path = audio-engine/external/Catch2
+	url = https://github.com/catchorg/Catch2.git
+	shallow = true
