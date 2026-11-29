@@ -15,6 +15,8 @@ export interface AppDataActions {
   emptyTrash: () => void
   updateSettings: (changes: SettingsUpdate) => void
   chooseSaveFolder: () => Promise<void>
+  /** Vuelve a leer proyectos y papelera del disco (p. ej. después de importar audio). */
+  refreshProjects: () => Promise<void>
   /** Último error al guardar en disco, para mostrarlo en la app. */
   error: string | null
   dismissError: () => void

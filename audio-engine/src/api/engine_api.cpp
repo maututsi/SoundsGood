@@ -1,6 +1,11 @@
 #include "engine_api.h"
 
+#include <cmath>
+
 #include <juce_core/juce_core.h>
+
+#include "audio/analysis/waveform_peaks.h"
+#include "audio/audio_engine.h"
 
 #ifndef SOUNDSGOOD_VERSION
 #error "SOUNDSGOOD_VERSION debe definirse desde CMake"
@@ -14,5 +19,114 @@ namespace soundsgood::api
             SOUNDSGOOD_VERSION,
             juce::SystemStats::getJUCEVersion().toStdString()
         };
+    }
+
+    namespace
+    {
+        project_state to_state(const core::project& model)
+        {
+            project_state state;
+            state.id = model.id();
+            state.sample_rate = core::project_sample_rate;
+            state.length = model.length();
+
+            for (const auto& source : model.sources())
+                state.sources.push_back({source.id, source.file_name, source.length, source.channels});
+
+            for (const auto& track : model.tracks())
+            {
+                track_state t{track.id, track.name, track.muted, {}};
+                for (const auto& clip : track.clips)
+                    t.clips.push_back({clip.id, clip.source_id, clip.timeline_start, clip.source_start, clip.length()});
+                state.tracks.push_back(std::move(t));
+            }
+            return state;
+        }
+    }
+
+    engine::engine() : impl_(std::make_unique<audio::audio_engine>()) {}
+
+    engine::~engine() = default;
+
+    output_state engine::start_output(bool force_virtual)
+    {
+        const auto info = impl_->start_output(force_virtual);
+        return {info.device_name, info.virtual_device};
+    }
+
+    void engine::stop_output()
+    {
+        impl_->stop_output();
+    }
+
+    project_state engine::open_project(const std::string& project_id, const std::string& folder)
+    {
+        return to_state(impl_->open_project(project_id, folder));
+    }
+
+    project_state engine::project(const std::string& project_id) const
+    {
+        return to_state(impl_->project(project_id));
+    }
+
+    std::string engine::project_folder(const std::string& project_id) const
+    {
+        return impl_->project_folder(project_id);
+    }
+
+    import_handle engine::prepare_import(const std::string& project_folder, const std::string& file_path)
+    {
+        return std::make_shared<audio::prepared_import>(audio::audio_engine::prepare_import(project_folder, file_path));
+    }
+
+    project_state engine::add_import(const std::string& project_id, import_handle import)
+    {
+        return to_state(impl_->add_import(project_id, std::move(*import)));
+    }
+
+    source_buffer engine::source(const std::string& project_id, const std::string& source_id) const
+    {
+        return impl_->source_buffer(project_id, source_id);
+    }
+
+    std::vector<float> engine::compute_peaks(const source_buffer& source, int samples_per_peak)
+    {
+        return audio::compute_peaks(*source, samples_per_peak);
+    }
+
+    void engine::set_active_project(const std::string& project_id)
+    {
+        impl_->set_active_project(project_id);
+    }
+
+    transport_state engine::play()
+    {
+        impl_->playback().play();
+        return transport();
+    }
+
+    transport_state engine::pause()
+    {
+        impl_->playback().pause();
+        return transport();
+    }
+
+    transport_state engine::seek(double seconds)
+    {
+        impl_->playback().seek(static_cast<std::int64_t>(std::llround(seconds * core::project_sample_rate)));
+        return transport();
+    }
+
+    transport_state engine::transport() const
+    {
+        auto state = playback_snapshot();
+        state.project_id = impl_->active_project();
+        return state;
+    }
+
+    transport_state engine::playback_snapshot() const
+    {
+        const auto snapshot = impl_->playback().snapshot();
+        return {{}, snapshot.playing, snapshot.position, snapshot.length, core::project_sample_rate};
     }
 }

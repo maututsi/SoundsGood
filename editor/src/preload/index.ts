@@ -1,7 +1,7 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
-import { ENGINE_CHANNELS, type EngineBridge } from '../shared/engine'
+import { ENGINE_CHANNELS, type EngineBridge, type TransportState } from '../shared/engine'
 import {
   PROJECTS_CHANNELS,
   SETTINGS_CHANNELS,
@@ -10,7 +10,25 @@ import {
 } from '../shared/projects'
 
 const engine: EngineBridge = {
-  getStatus: () => ipcRenderer.invoke(ENGINE_CHANNELS.status)
+  getStatus: () => ipcRenderer.invoke(ENGINE_CHANNELS.status),
+  openProject: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.openProject, projectId),
+  importFile: (projectId, path) => ipcRenderer.invoke(ENGINE_CHANNELS.importFile, projectId, path),
+  chooseAndImport: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.chooseAndImport, projectId),
+  getPeaks: (projectId, sourceId, samplesPerPeak) =>
+    ipcRenderer.invoke(ENGINE_CHANNELS.getPeaks, projectId, sourceId, samplesPerPeak),
+  setActiveProject: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.setActiveProject, projectId),
+  play: () => ipcRenderer.invoke(ENGINE_CHANNELS.play),
+  pause: () => ipcRenderer.invoke(ENGINE_CHANNELS.pause),
+  seek: (seconds) => ipcRenderer.invoke(ENGINE_CHANNELS.seek, seconds),
+  onTransport: (listener) => {
+    const handler = (_event: IpcRendererEvent, state: TransportState): void => listener(state)
+    ipcRenderer.on(ENGINE_CHANNELS.transport, handler)
+    return () => {
+      ipcRenderer.removeListener(ENGINE_CHANNELS.transport, handler)
+    }
+  },
+  // Con contextIsolation, File.path ya no existe: Electron da la ruta con webUtils.
+  pathForFile: (file) => webUtils.getPathForFile(file)
 }
 
 const projects: ProjectsBridge = {

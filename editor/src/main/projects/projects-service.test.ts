@@ -120,6 +120,26 @@ describe('proyectos', () => {
     expect(stored.modifiedAt).toBe(project.modifiedAt)
   })
 
+  it('folderOf da la carpeta actual aunque el proyecto se haya renombrado', async () => {
+    const project = await service.create()
+    expect(await service.folderOf(project.id)).toBe(join(root, 'Proyecto sin título.sgproj'))
+
+    await service.rename(project.id, 'Entrevista')
+    expect(await service.folderOf(project.id)).toBe(join(root, 'Entrevista.sgproj'))
+  })
+
+  it('updateDuration guarda la duración y la fecha de modificación', async () => {
+    const project = await service.create()
+    advance(60_000)
+
+    const updated = await service.updateDuration(project.id, 125.5)
+
+    expect(updated.durationSeconds).toBe(125.5)
+    expect(updated.modifiedAt).toBe(clock.toISOString())
+    expect((await service.list())[0]).toEqual(updated)
+    await expect(service.updateDuration(project.id, -1)).rejects.toThrow('no es válida')
+  })
+
   it('un id desconocido da un error claro', async () => {
     await expect(service.setFavorite('no-existe', true)).rejects.toThrow(
       'No se encontró el proyecto'

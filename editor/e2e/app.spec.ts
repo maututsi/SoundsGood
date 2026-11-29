@@ -6,7 +6,7 @@ import {
   type Locator,
   type Page
 } from '@playwright/test'
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 
@@ -33,6 +33,8 @@ async function launch(): Promise<void> {
   )
   env.SOUNDSGOOD_USER_DATA = sandbox.userData
   env.SOUNDSGOOD_DOCUMENTS = sandbox.documents
+  // Salida de audio virtual: el transporte avanza sin sonar (y funciona en el CI, sin tarjeta de sonido).
+  env.SOUNDSGOOD_AUDIO_DEVICE = 'virtual'
 
   app = await electron.launch({ args: ['.'], cwd: editorDir, env })
   window = await app.firstWindow()
@@ -53,6 +55,42 @@ test.afterEach(async () => {
   await app.close()
   rmSync(join(sandbox.userData, '..'), { recursive: true, force: true })
 })
+
+/** WAV estéreo de 16 bits a 48 kHz con un seno de 440 Hz. */
+function writeWav(file: string, seconds: number): void {
+  const rate = 48000
+  const frames = Math.round(seconds * rate)
+  const data = Buffer.alloc(frames * 4)
+  for (let i = 0; i < frames; i++) {
+    const value = Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 0.5 * 32767)
+    data.writeInt16LE(value, i * 4)
+    data.writeInt16LE(value, i * 4 + 2)
+  }
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0)
+  header.writeUInt32LE(36 + data.length, 4)
+  header.write('WAVEfmt ', 8)
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20)
+  header.writeUInt16LE(2, 22)
+  header.writeUInt32LE(rate, 24)
+  header.writeUInt32LE(rate * 4, 28)
+  header.writeUInt16LE(4, 32)
+  header.writeUInt16LE(16, 34)
+  header.write('data', 36)
+  header.writeUInt32LE(data.length, 40)
+  writeFileSync(file, Buffer.concat([header, data]))
+}
+
+/** Hace que el próximo diálogo de abrir archivos "elija" estas rutas. */
+async function mockOpenDialog(paths: string[]): Promise<void> {
+  await app.evaluate(({ dialog }, filePaths) => {
+    dialog.showOpenDialog = (async () => ({
+      canceled: false,
+      filePaths
+    })) as typeof dialog.showOpenDialog
+  }, paths)
+}
 
 const heading = (name: string): Locator => window.getByRole('heading', { level: 1, name })
 const menu = (): Locator => window.getByRole('navigation', { name: 'Menú principal' })
@@ -158,4 +196,36 @@ test('los cambios siguen ahí al volver a abrir la app', async () => {
     'aria-checked',
     'false'
   )
+})
+
+test('importar un audio lo muestra en la línea de tiempo y se puede reproducir', async () => {
+  const wav = join(sandbox.userData, '..', 'entrevista.wav')
+  writeWav(wav, 3)
+
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await expect(heading('Proyecto sin título')).toBeVisible()
+
+  await mockOpenDialog([wav])
+  await window.getByRole('button', { name: 'Elige un sonido' }).click()
+
+  const track = window.getByRole('group', { name: 'Pista entrevista.wav' })
+  await expect(track.getByTestId('clip')).toContainText('entrevista.wav')
+  await expect(window.getByText('/ 0:03')).toBeVisible()
+  expect(
+    existsSync(join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'audio', 'entrevista.wav'))
+  ).toBe(true)
+
+  // El motor real avanza el cursor con la salida virtual.
+  const position = window.getByTestId('transport-position')
+  await expect(position).toHaveText('0:00')
+  await window.getByRole('button', { name: 'Reproducir' }).click()
+  await expect(position).toHaveText('0:01', { timeout: 5000 })
+  await window.getByRole('button', { name: 'Pausar' }).click()
+  await expect(window.getByRole('button', { name: 'Reproducir' })).toBeVisible()
+
+  // La duración quedó guardada: Inicio la muestra.
+  await menu().getByRole('link', { name: 'Inicio' }).click()
+  await expect(
+    window.getByRole('region', { name: 'Recientes' }).getByText(/0:03 • Modificado/)
+  ).toBeVisible()
 })

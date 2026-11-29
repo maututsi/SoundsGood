@@ -40,7 +40,7 @@ From *"audio-engine/"*:
 | Command | What it does |
 |---|---|
 | `npm test` | Runs all the engine tests |
-| `npm run test:cpp` | Builds `soundsgood-tests` and runs the C++ tests (*"tests/cpp/"*) with CTest |
+| `npm run test:cpp` | Builds `soundsgood-tests` and runs the C++ tests (*"tests/cpp/"*) with CTest. The test audio files are generated on each run; the MP3 test is skipped unless *"test-fixtures/sine-440hz-1s.mp3"* exists (1 s of a 440 Hz sine) |
 | `npm run test:addon` | Builds the addon and checks from JavaScript (*"tests/addon/"*) that it loads both in Node and inside `electron.exe` |
 
 ### *Options*
@@ -50,6 +50,7 @@ From *"audio-engine/"*:
 | `SOUNDSGOOD_ENGINE_BUILD_DIR` | Build folder to use instead of *"audio-engine/build/"* |
 | `SOUNDSGOOD_CMAKE` | Path to a `cmake.exe` other than the one bundled with Visual Studio |
 | `SOUNDSGOOD_ADDON` | Addon file that *"tests/addon/"* should load |
+| `SOUNDSGOOD_AUDIO_DEVICE` | Set to `virtual` (when running the app) to use a virtual audio output: playback advances without a sound card and without making sound. The engine falls back to it automatically if no output device can be opened |
 
 | CMake option | Default | Use |
 |---|---|---|

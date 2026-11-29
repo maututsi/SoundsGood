@@ -65,8 +65,8 @@ app.whenReady().then(async () => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  registerEngine()
-  await registerData()
+  const { projects } = await registerData()
+  registerEngine(projects)
 
   createWindow()
 

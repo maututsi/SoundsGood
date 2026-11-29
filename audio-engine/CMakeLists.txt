@@ -66,22 +66,40 @@ set_target_properties(soundsgood-juce PROPERTIES
 )
 
 # --------------------------------------------------
-# Motor: capa api/ (y después core/ y audio/)
+# Motor
+#   soundsgood-core:  modelo del proyecto (C++ puro, sin JUCE)
+#   soundsgood-audio: decodificación, reproducción, salida de audio y la capa api/
 # --------------------------------------------------
 
-add_library(soundsgood-audio STATIC
-    src/api/engine_api.cpp
+add_library(soundsgood-core STATIC
+    src/core/model/project.cpp
 )
 
 target_include_directories(
-    soundsgood-audio
+    soundsgood-core
     PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+set_target_properties(soundsgood-core PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+)
+
+add_library(soundsgood-audio STATIC
+    src/audio/analysis/waveform_peaks.cpp
+    src/audio/audio_engine.cpp
+    src/audio/devices/device_service.cpp
+    src/audio/playback/playback_graph.cpp
+    src/audio/playback/timeline_renderer.cpp
+    src/audio/playback/transport.cpp
+    src/audio/sources/audio_decoder.cpp
+    src/api/engine_api.cpp
 )
 
 target_link_libraries(
     soundsgood-audio
     PUBLIC
+    soundsgood-core
     soundsgood-juce
 )
 
@@ -187,7 +205,15 @@ if(SOUNDSGOOD_BUILD_TESTS)
     include(Catch)
 
     add_executable(soundsgood-tests
+        tests/cpp/audio_decoder_tests.cpp
         tests/cpp/engine_api_tests.cpp
+        tests/cpp/graph_exchange_tests.cpp
+        tests/cpp/import_tests.cpp
+        tests/cpp/project_model_tests.cpp
+        tests/cpp/test_signals.cpp
+        tests/cpp/timeline_renderer_tests.cpp
+        tests/cpp/transport_tests.cpp
+        tests/cpp/waveform_peaks_tests.cpp
         tests/cpp/utf8.manifest
     )
 
@@ -202,6 +228,7 @@ if(SOUNDSGOOD_BUILD_TESTS)
         soundsgood-tests
         PRIVATE
         SOUNDSGOOD_EXPECTED_VERSION="${PROJECT_VERSION}"
+        SOUNDSGOOD_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../test-fixtures"
     )
 
     catch_discover_tests(soundsgood-tests)

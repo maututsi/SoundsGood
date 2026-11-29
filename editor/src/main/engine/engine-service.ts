@@ -1,16 +1,37 @@
 // Carga el addon del motor de audio y guarda si está disponible.
 // No depende de Electron para poder probarse con Vitest.
 
-import type { EngineStatus, EngineVersion } from '../../shared/engine'
+import type {
+  EngineOutput,
+  EngineProjectState,
+  EngineStatus,
+  EngineVersion,
+  TransportState
+} from '../../shared/engine'
 
 /** Funciones que exporta soundsgood-addon.node. */
 export interface EngineAddon {
   getVersion(): EngineVersion
+  startOutput(forceVirtual: boolean): EngineOutput
+  openProject(projectId: string, folder: string): EngineProjectState
+  getProject(projectId: string): EngineProjectState
+  importFile(projectId: string, path: string): Promise<EngineProjectState>
+  getPeaks(projectId: string, sourceId: string, samplesPerPeak: number): Promise<Float32Array>
+  setActiveProject(projectId: string): TransportState
+  play(): TransportState
+  pause(): TransportState
+  seek(seconds: number): TransportState
+  getTransport(): TransportState
+  onTransport(callback: (state: TransportState) => void): void
+  shutdown(): void
 }
 
 export interface EngineServiceDeps {
   fileExists: (path: string) => boolean
   loadAddon: (path: string) => unknown
+  /** Usar la salida virtual aunque haya tarjeta de sonido (pruebas). */
+  forceVirtualOutput?: boolean
+  log?: (message: string) => void
 }
 
 export interface EngineService {
@@ -37,7 +58,16 @@ export function createEngineService(addonPath: string, deps: EngineServiceDeps):
   } else {
     try {
       addon = deps.loadAddon(addonPath) as EngineAddon
-      status = { available: true, version: addon.getVersion() }
+      const version = addon.getVersion()
+
+      // Sin salida de audio el motor igual sirve para importar y dibujar; solo no suena.
+      let output: EngineOutput | null = null
+      try {
+        output = addon.startOutput(deps.forceVirtualOutput ?? false)
+      } catch (error) {
+        deps.log?.(`No se pudo iniciar la salida de audio: ${error_message(error)}`)
+      }
+      status = { available: true, version, output }
     } catch (error) {
       addon = null
       status = {

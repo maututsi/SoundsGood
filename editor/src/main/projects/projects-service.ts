@@ -44,6 +44,10 @@ export interface ProjectsService {
   create(): Promise<ProjectMeta>
   rename(id: string, name: string): Promise<ProjectMeta>
   setFavorite(id: string, favorite: boolean): Promise<ProjectMeta>
+  /** Carpeta .sgproj del proyecto (para que el motor guarde ahí su audio). */
+  folderOf(id: string): Promise<string>
+  /** Guarda la duración de la mezcla y marca el proyecto como modificado. */
+  updateDuration(id: string, durationSeconds: number): Promise<ProjectMeta>
   moveToTrash(id: string): Promise<void>
   listTrash(): Promise<TrashEntry[]>
   restore(id: string): Promise<ProjectMeta>
@@ -200,6 +204,24 @@ export function createProjectsService(options: ProjectsServiceOptions): Projects
         const target = await freeFolder(options.root(), wanted, project.folder)
         await rename(project.folder, target)
       }
+      return meta
+    },
+
+    async folderOf(id) {
+      return (await find(options.root(), id)).folder
+    },
+
+    async updateDuration(id, durationSeconds) {
+      if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
+        throw new Error('La duración del proyecto no es válida.')
+      }
+      const project = await find(options.root(), id)
+      const meta: ProjectMeta = {
+        ...project.meta,
+        durationSeconds,
+        modifiedAt: now().toISOString()
+      }
+      await writeMeta(project.folder, meta)
       return meta
     },
 

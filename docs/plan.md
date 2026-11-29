@@ -86,13 +86,17 @@ Cada proyecto es una carpeta `Nombre.sgproj/` dentro de la carpeta de guardado (
 
 | # | Paso | Prueba |
 |---|---|---|
-| 3.1 | Dividir el CMake en `soundsgood-core` y `soundsgood-audio` según la arquitectura | El build y las pruebas siguen pasando |
-| 3.2 | `source_cache`: decodificar WAV, FLAC, OGG y MP3 a la frecuencia del proyecto; probar si M4A carga con `JUCE_USE_WINDOWS_MEDIA_FORMAT` | Catch2: decodificar cada fixture y comparar duración, canales y primeras muestras |
-| 3.3 | `waveform_peaks`: picos mín/máx por bloque | Catch2: picos de una señal conocida (seno, silencio, impulso) |
-| 3.4 | `playback_graph` + `timeline_renderer` con una pista | Catch2: renderizado offline de un clip = las muestras de la fuente, exactas |
-| 3.5 | `device_service` + `transport` (play, pausa, seek, posición) | Catch2: posición tras N bloques simulados; seek dentro y fuera de rango |
-| 3.6 | API en el addon: `importFile`, `getPeaks`, `play`/`pause`/`seek`, evento de transporte (`ThreadSafeFunction`, ~30 Hz) | `node:test`: importar un fixture en `electron.exe` y recibir picos |
-| 3.7 | UI de "Proyecto en curso": zona para arrastrar, clip con forma de onda (canvas), regla de tiempo, cursor y barra de transporte | Playwright: importar un fixture → aparece el clip → play mueve el tiempo |
+| 3.1 | ✅ CMake dividido en `soundsgood-core` (modelo, C++ puro) y `soundsgood-audio` (audio y api). Modelo mínimo: fuentes, pistas y clips en samples | ✅ `project_model_tests.cpp` |
+| 3.2 | ✅ `audio_decoder`: WAV, AIFF, FLAC, OGG y MP3 a 48 kHz (interpolador sinc con compensación de latencia; más de 2 canales se reducen a estéreo). **M4A no se puede**: el lector de Windows Media de JUCE solo acepta mp3/wma/wmv/asf | ✅ `audio_decoder_tests.cpp` con archivos generados en cada corrida. La de MP3 se salta hasta que exista `test-fixtures/sine-440hz-1s.mp3` |
+| 3.3 | ✅ `waveform_peaks` | ✅ `waveform_peaks_tests.cpp` (seno, silencio, impulso, estéreo) |
+| 3.4 | ✅ `playback_graph`, `timeline_renderer` y `graph_exchange` (publicación sin locks con hazard pointer: el hilo de audio nunca libera memoria) | ✅ `timeline_renderer_tests.cpp` (muestras exactas, por bloques) y `graph_exchange_tests.cpp` (incluye prueba de concurrencia) |
+| 3.5 | ✅ `transport` y `device_service`. Si no hay tarjeta de sonido (o con `SOUNDSGOOD_AUDIO_DEVICE=virtual`) usa una salida virtual que avanza al ritmo del tiempo real | ✅ `transport_tests.cpp` (bloques simulados, seek, fin, salida virtual) |
+| 3.6 | ✅ Addon: `openProject`, `importFile` y `getPeaks` (con `AsyncWorker`), `setActiveProject`, `play`/`pause`/`seek` y `onTransport` (`ThreadSafeFunction`, ~30 Hz). Importar copia el archivo a `audio/` del proyecto y guarda la duración en `meta.json` | ✅ `engine-scenario.test.mjs` en Node y `electron.exe`; Vitest: `engine-controller.test.ts` |
+| 3.7 | ✅ Arrastrar audios o "Elige un sonido" (diálogo del sistema hasta que llegue el modal de la etapa 5), pistas con forma de onda en canvas, regla, cursor, clic para mover el cursor, barra de transporte y Espacio para reproducir | ✅ Vitest: `editor.test.tsx` y `timeline.test.ts`. Playwright: importar → aparece el clip → play mueve el tiempo |
+
+---
+
+> Hasta la etapa 6 (guardar `project.json`), las pistas importadas viven en memoria: al cerrar la app el audio sigue en `audio/` del proyecto, pero hay que volver a importarlo.
 
 ---
 

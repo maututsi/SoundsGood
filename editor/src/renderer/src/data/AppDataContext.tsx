@@ -231,6 +231,7 @@ export function AppDataProvider({
         emptyTrash,
         updateSettings,
         chooseSaveFolder,
+        refreshProjects: reload,
         error,
         dismissError
       },
@@ -245,6 +246,7 @@ export function AppDataProvider({
       emptyTrash,
       updateSettings,
       chooseSaveFolder,
+      reload,
       error,
       dismissError
     ]

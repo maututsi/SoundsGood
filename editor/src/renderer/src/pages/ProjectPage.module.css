@@ -23,3 +23,36 @@
 .missing {
   color: var(--color-text-secondary);
 }
+
+.dragging {
+  outline: 2px dashed var(--color-lilac);
+  outline-offset: -8px;
+}
+
+.notice {
+  margin-bottom: var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.dismiss {
+  display: inline-flex;
+  padding: 2px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+}

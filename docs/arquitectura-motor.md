@@ -94,7 +94,7 @@ audio-engine/
 │   │   ├── devices/
 │   │   │   └── device_service.h/.cpp       envuelve juce::AudioDeviceManager
 │   │   ├── sources/
-│   │   │   └── source_cache.h/.cpp         decodifica archivos a juce::AudioBuffer<float>
+│   │   │   └── audio_decoder.h/.cpp        decodifica archivos a juce::AudioBuffer<float>
 │   │   │                                   y remuestrea al sample rate del proyecto
 │   │   ├── playback/
 │   │   │   ├── playback_graph.h/.cpp       versión "compilada" e inmutable del proyecto
@@ -127,7 +127,7 @@ audio-engine/
         └── addon-load.test.mjs
 ```
 
-La clase `audio_buffer` que se borró la reemplaza `juce::AudioBuffer<float>`. El sample rate y los canales quedan como metadatos de la fuente en `source_cache`.
+La clase `audio_buffer` que se borró la reemplaza `juce::AudioBuffer<float>`. El sample rate y los canales quedan como metadatos de la fuente (`core::source_info`), y las muestras decodificadas las guarda `audio_engine`.
 
 Convención de nombres: `snake_case` para clases, funciones y variables, igual que el código que ya existe. Las clases de JUCE conservan su estilo.
 
@@ -165,15 +165,17 @@ project
 | **Trabajadores** (`juce::ThreadPool`) | Decodificar importaciones, calcular picos, exportar | Avisan a JS con `Napi::ThreadSafeFunction` / Promesas |
 | **Escritura de grabación** | `juce::AudioFormatWriter::ThreadedWriter` vacía la FIFO a disco | El hilo de audio solo escribe en la FIFO |
 
-Cómo llega una edición al audio sin locks:
+Cómo llega una edición al audio sin locks (`audio/playback/graph_exchange.h`):
 1. La UI llama a `execute(project_id, { type: "split_clip", ... })`.
 2. `command_history` aplica el comando al `project`.
 3. Se compila un `playback_graph` nuevo e inmutable (arreglos planos de clips con punteros a los buffers ya decodificados).
 4. Se publica con un intercambio atómico de puntero. El hilo de audio toma el nuevo en su siguiente bloque.
-5. El graph viejo se libera en el hilo principal, nunca en el de audio (cola de "basura" diferida).
+5. El graph viejo se libera en el hilo principal, nunca en el de audio. El hilo de audio marca el graph que está usando ("hazard pointer") y el hilo principal solo libera los que ya no están marcados.
 6. La función regresa el estado nuevo del proyecto como objeto JS y React vuelve a dibujar.
 
-Los eventos de alta frecuencia (posición del cursor y nivel del micrófono) se mandan a JS a ~30 Hz como máximo, no en cada bloque de audio.
+Los eventos de alta frecuencia (posición del cursor y nivel del micrófono) se mandan a JS a ~30 Hz como máximo, no en cada bloque de audio: un hilo notificador del addon lee solo atómicos y usa una `ThreadSafeFunction`.
+
+Si no hay tarjeta de sonido (el servidor del CI, por ejemplo) o se define `SOUNDSGOOD_AUDIO_DEVICE=virtual`, `device_service` usa una **salida virtual**: un hilo que pide bloques al ritmo del tiempo real. El transporte avanza igual, así que las pruebas de punta a punta funcionan sin audio.
 
 ## 6. API que ve TypeScript
 
@@ -253,7 +255,7 @@ soundsgood-engine (EXE)     cli/main.cpp      → solo con -DSOUNDSGOOD_BUILD_CL
 | Tema | Detalle | Propuesta |
 |---|---|---|
 | **Exportar a .m4a (AAC) en Windows** | JUCE no trae codificador AAC para Windows. Escribe WAV, FLAC y OGG; MP3 solo con LAME externo | **Decidido:** solo WAV, FLAC y OGG este semestre. Los niveles de kbps del mockup se traducen a calidad de OGG |
-| **Importar .m4a/.mp3** | MP3 se lee activando `JUCE_USE_MP3AUDIOFORMAT`; m4a en Windows con `JUCE_USE_WINDOWS_MEDIA_FORMAT` | Activar ambos y probar con archivos reales al inicio |
+| **Importar .m4a/.mp3** | MP3 viene activado en JUCE 9. El lector de Windows Media de JUCE no acepta .m4a | **Resuelto en la etapa 3:** se importan WAV, AIFF, FLAC, OGG y MP3. M4A quedaría para después con Media Foundation (código propio) |
 | **Velocidad sin cambiar el tono** | Remuestrear es fácil pero cambia el tono (efecto ardilla). Mantener el tono requiere time-stretch | **Decidido:** SoundTouch (LGPL, enlazada como DLL). El clip se procesa en segundo plano cuando cambia la velocidad y se guarda el resultado, para no hacer time-stretch en tiempo real |
 | **Memoria** | Decodificar todo a RAM: ~23 MB por minuto estéreo a 48 kHz (la pista de 12:44 de los mockups ≈ 290 MB) | Empezar en RAM; si pesa, cambiar a `juce::BufferingAudioReader` sin tocar la API |
 

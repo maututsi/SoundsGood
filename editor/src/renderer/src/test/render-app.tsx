@@ -7,14 +7,17 @@ import { AppProviders, AppRoutes } from '../App'
 import type { DataBackend } from '../data/backend'
 import { createMemoryBackend } from '../data/memory-backend'
 import { createMockData } from '../data/mock-data'
+import { clearPeaksCache } from '../engine/usePeaks'
 import type { AppData } from '../data/types'
+import { createFakeEngine, type FakeEngine } from './fake-engine'
 
 /** Fecha fija de las pruebas: miércoles 9 de septiembre de 2026, 12:00. */
 export const TEST_NOW = new Date(2026, 8, 9, 12, 0, 0)
 
 export const ENGINE_OK: EngineStatus = {
   available: true,
-  version: { engine: '0.1.0', juce: 'JUCE v9.0.3' }
+  version: { engine: '0.1.0', juce: 'JUCE v9.0.3' },
+  output: { deviceName: 'Bocinas (Windows Audio)', virtualDevice: false }
 }
 
 export interface RenderAppOptions {
@@ -26,10 +29,13 @@ export interface RenderAppOptions {
   backend?: Partial<DataBackend>
   /** Carpeta que "elige" el usuario en el diálogo de la carpeta de guardado. */
   nextSaveFolder?: string | null
+  /** Audios que "elige" el usuario en "Elige un sonido" (vacío = cancela). */
+  chosenFiles?: string[]
 }
 
 export interface RenderAppResult extends RenderResult {
   backend: DataBackend
+  engine: FakeEngine
 }
 
 /**
@@ -43,14 +49,15 @@ export function renderApp({
   openProjectIds = ['p1', 'p2'],
   engine = ENGINE_OK,
   backend: overrides,
-  nextSaveFolder
+  nextSaveFolder,
+  chosenFiles
 }: RenderAppOptions = {}): RenderAppResult {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(TEST_NOW)
 
-  vi.stubGlobal('engine', {
-    getStatus: () => (engine instanceof Error ? Promise.reject(engine) : Promise.resolve(engine))
-  })
+  clearPeaksCache()
+  const fakeEngine = createFakeEngine({ status: engine, chosenFiles })
+  vi.stubGlobal('engine', fakeEngine)
 
   const initialData: AppData = { ...createMockData(TEST_NOW), ...data }
   const backend: DataBackend = {
@@ -78,5 +85,5 @@ export function renderApp({
       </AppProviders>
     </MemoryRouter>
   )
-  return { ...result, backend }
+  return { ...result, backend, engine: fakeEngine }
 }

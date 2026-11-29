@@ -4,15 +4,49 @@ import { createEngineService } from './engine-service'
 
 const ADDON_PATH = 'C:/app/resources/engine/soundsgood-addon.node'
 const VERSION = { engine: '0.1.0', juce: 'JUCE v9.0.3' }
+const OUTPUT = { deviceName: 'Bocinas (Windows Audio)', virtualDevice: false }
+
+function fakeAddon(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return { getVersion: () => VERSION, startOutput: vi.fn(() => OUTPUT), ...overrides }
+}
 
 describe('createEngineService', () => {
-  it('reporta la versión cuando el addon carga bien', () => {
-    const loadAddon = vi.fn(() => ({ getVersion: () => VERSION }))
+  it('carga el addon, inicia la salida y reporta versión y dispositivo', () => {
+    const addon = fakeAddon()
+    const loadAddon = vi.fn(() => addon)
     const service = createEngineService(ADDON_PATH, { fileExists: () => true, loadAddon })
 
     expect(loadAddon).toHaveBeenCalledWith(ADDON_PATH)
-    expect(service.status()).toEqual({ available: true, version: VERSION })
+    expect(addon.startOutput).toHaveBeenCalledWith(false)
+    expect(service.status()).toEqual({ available: true, version: VERSION, output: OUTPUT })
     expect(service.addon().getVersion()).toEqual(VERSION)
+  })
+
+  it('pide la salida virtual cuando se indica', () => {
+    const addon = fakeAddon()
+    createEngineService(ADDON_PATH, {
+      fileExists: () => true,
+      loadAddon: () => addon,
+      forceVirtualOutput: true
+    })
+    expect(addon.startOutput).toHaveBeenCalledWith(true)
+  })
+
+  it('si la salida de audio falla, el motor sigue disponible sin salida', () => {
+    const log = vi.fn()
+    const service = createEngineService(ADDON_PATH, {
+      fileExists: () => true,
+      loadAddon: () =>
+        fakeAddon({
+          startOutput: () => {
+            throw new Error('Dispositivo ocupado')
+          }
+        }),
+      log
+    })
+
+    expect(service.status()).toEqual({ available: true, version: VERSION, output: null })
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Dispositivo ocupado'))
   })
 
   it('explica cómo compilar el motor si falta el .node', () => {
