@@ -63,6 +63,37 @@ function checkScenario(result) {
   assert.equal(result.events.sawPlaying, true)
   assert.equal(result.events.last.position, 72000)
 
+  // Grabar con la entrada simulada: el nivel y el tiempo avanzan.
+  assert.equal(result.input.simulated, true)
+  assert.equal(result.duringRecording.recording, true)
+  assert.ok(result.duringRecording.level > 0.05, `nivel ${result.duringRecording.level}`)
+  assert.ok(result.duringRecording.position > 4800, `grabado ${result.duringRecording.position}`)
+  assert.equal(result.afterRecording.recording, false)
+  assert.match(result.take.id, /^toma-/)
+  assert.ok(result.take.length >= result.duringRecording.position)
+  assert.equal(result.take.sampleRate, 48000)
+  assert.match(result.stopTwiceError, /No se está grabando/)
+
+  // ¿Suena bien?: la vista previa de la toma empieza sola y avanza.
+  assert.equal(result.previewTake.playing, true)
+  assert.equal(result.previewTake.length, result.take.length)
+  assert.ok(result.previewAdvanced.position > 0)
+  assert.equal(result.previewPaused.playing, false)
+  assert.equal(result.previewSeeked.position, 4800)
+  assert.match(result.discardedPreviewError, /No se encontró la grabación/)
+
+  // Usar: una pista nueva y el archivo dentro de audio/ del proyecto.
+  assert.deepEqual(result.committed, { tracks: 1, lastTrack: 'Grabación', fileInProject: true })
+  assert.match(result.commitTwiceError, /No se encontró la grabación/)
+
+  // Vista previa de un archivo suelto.
+  assert.equal(result.previewFile.playing, true)
+  assert.equal(result.previewFile.length, 96000)
+  assert.equal(result.previewStopped.length, 0)
+
+  assert.equal(result.recordingEvents.sawLevel, true)
+  assert.equal(result.previewEvents.sawPlaying, true)
+
   assert.match(result.afterShutdownError, /ya se cerró/)
 }
 

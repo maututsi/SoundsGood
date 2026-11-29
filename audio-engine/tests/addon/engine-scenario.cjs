@@ -102,6 +102,70 @@ async function main() {
   assert.equal(addon.getProject('p1').canUndo, false)
   assert.equal(addon.getProject('p1').canRedo, false)
 
+  // Grabación con la entrada simulada → ¿Suena bien? → Usar / descartar.
+  const recordingEvents = []
+  addon.onRecording((state) => recordingEvents.push(state))
+  const previewEvents = []
+  addon.onPreview((state) => previewEvents.push(state))
+  const tracksBefore = addon.getProject('p1').tracks.length
+
+  result.input = addon.startRecording(true)
+  await sleep(400)
+  result.duringRecording = addon.getRecording()
+  const take = addon.stopRecording()
+  result.take = take
+  result.afterRecording = addon.getRecording()
+  try {
+    addon.stopRecording()
+    result.stopTwiceError = null
+  } catch (error) {
+    result.stopTwiceError = error.message
+  }
+
+  result.previewTake = await addon.previewTake(take.id)
+  await sleep(200)
+  result.previewAdvanced = addon.getPreview()
+  result.previewPaused = addon.previewPause()
+  result.previewSeeked = addon.previewSeek(0.1)
+
+  // Una segunda toma que se descarta.
+  addon.startRecording(true)
+  await sleep(100)
+  const discarded = addon.stopRecording()
+  addon.discardTake(discarded.id)
+  try {
+    await addon.previewTake(discarded.id)
+    result.discardedPreviewError = null
+  } catch (error) {
+    result.discardedPreviewError = error.message
+  }
+
+  const committed = await addon.commitTake('p1', take.id)
+  result.committed = {
+    tracks: committed.tracks.length - tracksBefore,
+    lastTrack: committed.tracks[committed.tracks.length - 1].name,
+    fileInProject: fs.existsSync(path.join(projectFolder, 'audio', 'Grabación.wav'))
+  }
+  try {
+    await addon.commitTake('p1', take.id)
+    result.commitTwiceError = null
+  } catch (error) {
+    result.commitTwiceError = error.message
+  }
+
+  // Vista previa de un archivo suelto (Elegir sonidos).
+  result.previewFile = await addon.previewFile(wav)
+  result.previewStopped = addon.previewStop()
+  await sleep(100)
+  result.recordingEvents = {
+    count: recordingEvents.length,
+    sawLevel: recordingEvents.some((e) => e.recording && e.level > 0)
+  }
+  result.previewEvents = {
+    count: previewEvents.length,
+    sawPlaying: previewEvents.some((e) => e.playing)
+  }
+
   addon.shutdown()
   try {
     addon.play()

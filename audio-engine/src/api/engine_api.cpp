@@ -152,3 +152,86 @@ namespace soundsgood::api
         return {{}, snapshot.playing, snapshot.position, snapshot.length, core::project_sample_rate};
     }
 }
+
+namespace soundsgood::api
+{
+    input_state engine::start_recording(bool simulated)
+    {
+        const auto info = impl_->start_recording(simulated);
+        return {info.device_name, info.simulated, info.sample_rate, info.channels};
+    }
+
+    take_state engine::stop_recording()
+    {
+        const auto take = impl_->stop_recording();
+        return {take.id, take.length, take.sample_rate, take.channels};
+    }
+
+    recording_state engine::recording_snapshot() const
+    {
+        const auto& recorder = impl_->recording();
+        const bool recording = recorder.recording();
+        return {recording, recording ? recorder.level() : 0.0f, recorder.recorded(), recorder.sample_rate()};
+    }
+
+    std::string engine::take_path(const std::string& take_id) const
+    {
+        return impl_->find_take(take_id).file.getFullPathName().toStdString();
+    }
+
+    void engine::discard_take(const std::string& take_id)
+    {
+        impl_->discard_take(take_id);
+    }
+
+    std::string engine::claim_take(const std::string& take_id)
+    {
+        return impl_->claim_take(take_id).getFullPathName().toStdString();
+    }
+
+    import_handle engine::prepare_take(const std::string& project_folder, const std::string& take_path)
+    {
+        return std::make_shared<audio::prepared_import>(audio::audio_engine::prepare_take(project_folder, take_path));
+    }
+
+    source_buffer engine::decode_preview(const std::string& path)
+    {
+        return audio::audio_engine::decode_preview(path);
+    }
+
+    preview_state engine::set_preview(source_buffer audio)
+    {
+        impl_->preview().set_source(std::move(audio));
+        return preview_snapshot();
+    }
+
+    preview_state engine::preview_play()
+    {
+        impl_->preview().play();
+        return preview_snapshot();
+    }
+
+    preview_state engine::preview_pause()
+    {
+        impl_->preview().pause();
+        return preview_snapshot();
+    }
+
+    preview_state engine::preview_seek(double seconds)
+    {
+        impl_->preview().seek(static_cast<std::int64_t>(std::llround(seconds * core::project_sample_rate)));
+        return preview_snapshot();
+    }
+
+    preview_state engine::preview_stop()
+    {
+        impl_->preview().set_source(nullptr);
+        return preview_snapshot();
+    }
+
+    preview_state engine::preview_snapshot() const
+    {
+        const auto snapshot = impl_->preview().snapshot();
+        return {snapshot.playing, snapshot.position, snapshot.length, core::project_sample_rate};
+    }
+}

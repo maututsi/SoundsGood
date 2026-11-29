@@ -29,8 +29,10 @@ export interface RenderAppOptions {
   backend?: Partial<DataBackend>
   /** Carpeta que "elige" el usuario en el diálogo de la carpeta de guardado. */
   nextSaveFolder?: string | null
-  /** Audios que "elige" el usuario en "Elige un sonido" (vacío = cancela). */
+  /** Audios que "elige" el usuario en el diálogo del sistema (vacío = cancela). */
   chosenFiles?: string[]
+  /** Si se define, empezar a grabar falla con este mensaje. */
+  recordingError?: string
 }
 
 export interface RenderAppResult extends RenderResult {
@@ -50,13 +52,14 @@ export function renderApp({
   engine = ENGINE_OK,
   backend: overrides,
   nextSaveFolder,
-  chosenFiles
+  chosenFiles,
+  recordingError
 }: RenderAppOptions = {}): RenderAppResult {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(TEST_NOW)
 
   clearPeaksCache()
-  const fakeEngine = createFakeEngine({ status: engine, chosenFiles })
+  const fakeEngine = createFakeEngine({ status: engine, chosenFiles, recordingError })
   vi.stubGlobal('engine', fakeEngine)
 
   const initialData: AppData = { ...createMockData(TEST_NOW), ...data }

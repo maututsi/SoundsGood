@@ -209,14 +209,17 @@ play(): void; pause(): void; seek(seconds): void
 onTransport(cb: ({ position, duration, playing }) => void)
 
 // grabación
-startRecording(): Promise<void>
-stopRecording(): Promise<Take>              // archivo temporal
-commitTake(projectId, takeId): ProjectState // "Usar"
+startRecording(simulated): RecordingInput   // abre el micrófono (o la entrada simulada)
+stopRecording(): Take                       // archivo temporal
+commitTake(projectId, takeId): Promise<ProjectState> // "Usar": decodifica y mueve a audio/
 discardTake(takeId): void                   // "descartar y regrabar"
-onInputLevel(cb: (rms: number) => void)
+onRecording(cb: ({ recording, level, position, sampleRate }) => void)  // nivel RMS y tiempo, ~30 Hz
 
 // vista previa (¿Suena bien? y Elegir sonidos)
-preview(pathOrTakeId): void; previewPause(): void; previewSeek(seconds): void
+previewFile(path): Promise<PreviewState>    // carga y reproduce
+previewTake(takeId): Promise<PreviewState>
+previewPlay(); previewPause(); previewSeek(seconds); previewStop()
+onPreview(cb: ({ playing, position, length }) => void)
 
 // exportación
 estimateExportSize(projectId, { format, kbps }): number

@@ -1,13 +1,28 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
-import { ENGINE_CHANNELS, type EngineBridge, type TransportState } from '../shared/engine'
+import {
+  ENGINE_CHANNELS,
+  type EngineBridge,
+  type PreviewState,
+  type RecordingState,
+  type TransportState
+} from '../shared/engine'
 import {
   PROJECTS_CHANNELS,
   SETTINGS_CHANNELS,
   type ProjectsBridge,
   type SettingsBridge
 } from '../shared/projects'
+
+/** Suscribe `listener` a un canal de eventos; regresa la función para dejar de escuchar. */
+function subscribe<T>(channel: string, listener: (state: T) => void): () => void {
+  const handler = (_event: IpcRendererEvent, state: T): void => listener(state)
+  ipcRenderer.on(channel, handler)
+  return () => {
+    ipcRenderer.removeListener(channel, handler)
+  }
+}
 
 const engine: EngineBridge = {
   execute: (id, command) => ipcRenderer.invoke(ENGINE_CHANNELS.execute, id, command),
@@ -23,13 +38,21 @@ const engine: EngineBridge = {
   play: () => ipcRenderer.invoke(ENGINE_CHANNELS.play),
   pause: () => ipcRenderer.invoke(ENGINE_CHANNELS.pause),
   seek: (seconds) => ipcRenderer.invoke(ENGINE_CHANNELS.seek, seconds),
-  onTransport: (listener) => {
-    const handler = (_event: IpcRendererEvent, state: TransportState): void => listener(state)
-    ipcRenderer.on(ENGINE_CHANNELS.transport, handler)
-    return () => {
-      ipcRenderer.removeListener(ENGINE_CHANNELS.transport, handler)
-    }
-  },
+  onTransport: (listener) => subscribe<TransportState>(ENGINE_CHANNELS.transport, listener),
+  startRecording: () => ipcRenderer.invoke(ENGINE_CHANNELS.startRecording),
+  stopRecording: () => ipcRenderer.invoke(ENGINE_CHANNELS.stopRecording),
+  discardTake: (takeId) => ipcRenderer.invoke(ENGINE_CHANNELS.discardTake, takeId),
+  commitTake: (projectId, takeId) =>
+    ipcRenderer.invoke(ENGINE_CHANNELS.commitTake, projectId, takeId),
+  onRecording: (listener) => subscribe<RecordingState>(ENGINE_CHANNELS.recording, listener),
+  previewFile: (path) => ipcRenderer.invoke(ENGINE_CHANNELS.previewFile, path),
+  previewTake: (takeId) => ipcRenderer.invoke(ENGINE_CHANNELS.previewTake, takeId),
+  previewPlay: () => ipcRenderer.invoke(ENGINE_CHANNELS.previewPlay),
+  previewPause: () => ipcRenderer.invoke(ENGINE_CHANNELS.previewPause),
+  previewSeek: (seconds) => ipcRenderer.invoke(ENGINE_CHANNELS.previewSeek, seconds),
+  previewStop: () => ipcRenderer.invoke(ENGINE_CHANNELS.previewStop),
+  onPreview: (listener) => subscribe<PreviewState>(ENGINE_CHANNELS.preview, listener),
+  listExampleSounds: () => ipcRenderer.invoke(ENGINE_CHANNELS.exampleSounds),
   // Con contextIsolation, File.path ya no existe: Electron da la ruta con webUtils.
   pathForFile: (file) => webUtils.getPathForFile(file)
 }

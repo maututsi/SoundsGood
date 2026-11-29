@@ -76,6 +76,53 @@ export interface TransportState {
   sampleRate: number
 }
 
+/** Micrófono abierto al empezar a grabar. */
+export interface RecordingInput {
+  deviceName: string
+  /** true si es la entrada simulada (un tono de 440 Hz, solo en pruebas). */
+  simulated: boolean
+  sampleRate: number
+  channels: number
+}
+
+/** Nivel y tiempo de la grabación en curso (~30 avisos por segundo). */
+export interface RecordingState {
+  recording: boolean
+  /** RMS del último bloque, 0 – 1. */
+  level: number
+  /** Samples grabados, a `sampleRate` (la del micrófono). */
+  position: number
+  sampleRate: number
+}
+
+/** Una grabación terminada que todavía no se usa ni se descarta. */
+export interface Take {
+  id: string
+  /** Samples, a `sampleRate` (la del micrófono). */
+  length: number
+  sampleRate: number
+  channels: number
+}
+
+/** Vista previa ("¿Suena bien?" y "Elegir sonidos"). Posiciones a 48 kHz. */
+export interface PreviewState {
+  playing: boolean
+  position: number
+  length: number
+  sampleRate: number
+}
+
+/** Sonido local de ejemplo para "Elegir sonidos" (hasta que llegue el backend). */
+export interface ExampleSound {
+  id: string
+  title: string
+  author: string
+  category: string
+  durationSeconds: number
+  /** Ruta del WAV en disco. */
+  path: string
+}
+
 /** Formatos que el motor sabe leer (para el diálogo de abrir). */
 export const AUDIO_EXTENSIONS = ['wav', 'flac', 'ogg', 'mp3', 'aif', 'aiff']
 
@@ -92,7 +139,20 @@ export const ENGINE_CHANNELS = {
   play: 'engine:play',
   pause: 'engine:pause',
   seek: 'engine:seek',
-  transport: 'engine:transport'
+  transport: 'engine:transport',
+  startRecording: 'engine:start-recording',
+  stopRecording: 'engine:stop-recording',
+  discardTake: 'engine:discard-take',
+  commitTake: 'engine:commit-take',
+  recording: 'engine:recording',
+  previewFile: 'engine:preview-file',
+  previewTake: 'engine:preview-take',
+  previewPlay: 'engine:preview-play',
+  previewPause: 'engine:preview-pause',
+  previewSeek: 'engine:preview-seek',
+  previewStop: 'engine:preview-stop',
+  preview: 'engine:preview',
+  exampleSounds: 'engine:example-sounds'
 } as const
 
 /** API del motor que el preload expone en `window.engine`. */
@@ -115,6 +175,29 @@ export interface EngineBridge {
   seek(seconds: number): Promise<TransportState>
   /** Escucha los cambios del transporte (~30 por segundo mientras suena). Regresa la función para dejar de escuchar. */
   onTransport(listener: (state: TransportState) => void): () => void
+  /** Abre el micrófono y empieza a grabar una toma. */
+  startRecording(): Promise<RecordingInput>
+  /** Termina la toma; queda pendiente hasta usarla o descartarla. */
+  stopRecording(): Promise<Take>
+  /** Borra la toma ("descartar y regrabar"). */
+  discardTake(takeId: string): Promise<void>
+  /** "Usar": mueve la toma a audio/ del proyecto y la agrega como pista nueva. */
+  commitTake(projectId: string, takeId: string): Promise<EngineProjectState>
+  /** Escucha el nivel y el tiempo de la grabación. Regresa la función para dejar de escuchar. */
+  onRecording(listener: (state: RecordingState) => void): () => void
+  /** Carga un archivo en la vista previa y lo reproduce. */
+  previewFile(path: string): Promise<PreviewState>
+  /** Carga una toma en la vista previa y la reproduce. */
+  previewTake(takeId: string): Promise<PreviewState>
+  previewPlay(): Promise<PreviewState>
+  previewPause(): Promise<PreviewState>
+  previewSeek(seconds: number): Promise<PreviewState>
+  /** Quita el audio de la vista previa. */
+  previewStop(): Promise<PreviewState>
+  /** Escucha la vista previa (~30 avisos por segundo mientras suena). */
+  onPreview(listener: (state: PreviewState) => void): () => void
+  /** Sonidos locales de ejemplo para "Elegir sonidos". */
+  listExampleSounds(): Promise<ExampleSound[]>
   /** Ruta en disco de un archivo arrastrado a la ventana ('' si no viene del disco). */
   pathForFile(file: File): string
 }

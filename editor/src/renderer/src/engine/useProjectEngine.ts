@@ -16,6 +16,8 @@ export interface ProjectEngine {
   dismissError: () => void
   importFiles: (paths: string[]) => Promise<void>
   chooseAndImport: () => Promise<void>
+  /** "Usar" una toma grabada: se agrega como pista nueva. */
+  commitTake: (takeId: string) => Promise<void>
   togglePlay: () => void
   seek: (seconds: number) => void
   /** Mueve el cursor `delta` segundos desde donde está. */
@@ -102,6 +104,11 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
     [projectId, runImport]
   )
 
+  const commitTake = useCallback(
+    (takeId: string) => runImport(() => window.engine.commitTake(projectId, takeId)),
+    [projectId, runImport]
+  )
+
   const apply = useCallback(
     (promise: Promise<TransportState>) => {
       promise.then(
@@ -133,6 +140,9 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
       setError(null)
       try {
         setProjectState(await work())
+        // La siguiente edición (p. ej. Ctrl+Y justo después de Ctrl+Z) ya puede
+        // empezar: no tiene que esperar a que se vuelva a leer la lista de proyectos.
+        editing.current = false
         await refreshProjects()
       } catch (cause) {
         setError(errorMessage(cause))
@@ -172,6 +182,7 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
     dismissError: () => setError(null),
     importFiles,
     chooseAndImport,
+    commitTake,
     togglePlay,
     seek,
     skip

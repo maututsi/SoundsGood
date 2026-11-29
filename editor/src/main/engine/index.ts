@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import { AUDIO_EXTENSIONS, ENGINE_CHANNELS } from '../../shared/engine'
 import type { ProjectsService } from '../projects/projects-service'
+import { ensureExampleSounds } from '../sounds/example-sounds'
 import { createEngineController } from './engine-controller'
 import { createEngineService, type EngineService } from './engine-service'
 
@@ -36,12 +37,13 @@ export function registerEngine(projects: ProjectsService): EngineService {
     console.log(
       `Motor de audio ${status.version.engine} (${status.version.juce}), salida: ${status.output?.deviceName ?? 'ninguna'}`
     )
-    // Reenvía la posición del transporte a todas las ventanas.
-    service.addon().onTransport((state) => {
-      for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send(ENGINE_CHANNELS.transport, state)
-      }
-    })
+    // Reenvía el transporte, la vista previa y la grabación a todas las ventanas.
+    const broadcast = (channel: string, state: unknown): void => {
+      for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, state)
+    }
+    service.addon().onTransport((state) => broadcast(ENGINE_CHANNELS.transport, state))
+    service.addon().onPreview((state) => broadcast(ENGINE_CHANNELS.preview, state))
+    service.addon().onRecording((state) => broadcast(ENGINE_CHANNELS.recording, state))
     app.on('will-quit', () => service.addon().shutdown())
   } else {
     console.error(status.error)
@@ -50,6 +52,8 @@ export function registerEngine(projects: ProjectsService): EngineService {
   const controller = createEngineController({
     addon: () => service.addon(),
     projects,
+    // SOUNDSGOOD_AUDIO_INPUT=simulated: grabar un tono en vez del micrófono (pruebas E2E y CI).
+    simulatedInput: process.env.SOUNDSGOOD_AUDIO_INPUT === 'simulated',
     chooseAudioFiles: async () => {
       const window = BrowserWindow.getFocusedWindow()
       const options: Electron.OpenDialogOptions = {
@@ -88,6 +92,30 @@ export function registerEngine(projects: ProjectsService): EngineService {
   ipcMain.handle(ENGINE_CHANNELS.play, () => controller.play())
   ipcMain.handle(ENGINE_CHANNELS.pause, () => controller.pause())
   ipcMain.handle(ENGINE_CHANNELS.seek, (_event, seconds: number) => controller.seek(seconds))
+  ipcMain.handle(ENGINE_CHANNELS.startRecording, () => controller.startRecording())
+  ipcMain.handle(ENGINE_CHANNELS.stopRecording, () => controller.stopRecording())
+  ipcMain.handle(ENGINE_CHANNELS.discardTake, (_event, takeId: string) =>
+    controller.discardTake(takeId)
+  )
+  ipcMain.handle(ENGINE_CHANNELS.commitTake, (_event, projectId: string, takeId: string) =>
+    controller.commitTake(projectId, takeId)
+  )
+  ipcMain.handle(ENGINE_CHANNELS.previewFile, (_event, path: string) =>
+    controller.previewFile(path)
+  )
+  ipcMain.handle(ENGINE_CHANNELS.previewTake, (_event, takeId: string) =>
+    controller.previewTake(takeId)
+  )
+  ipcMain.handle(ENGINE_CHANNELS.previewPlay, () => controller.previewPlay())
+  ipcMain.handle(ENGINE_CHANNELS.previewPause, () => controller.previewPause())
+  ipcMain.handle(ENGINE_CHANNELS.previewSeek, (_event, seconds: number) =>
+    controller.previewSeek(seconds)
+  )
+  ipcMain.handle(ENGINE_CHANNELS.previewStop, () => controller.previewStop())
+  // Los sonidos de ejemplo se generan en la carpeta de datos de la app la primera vez.
+  ipcMain.handle(ENGINE_CHANNELS.exampleSounds, () =>
+    ensureExampleSounds(join(app.getPath('userData'), 'sonidos-de-ejemplo'))
+  )
 
   return service
 }

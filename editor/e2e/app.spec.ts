@@ -35,6 +35,8 @@ async function launch(): Promise<void> {
   env.SOUNDSGOOD_DOCUMENTS = sandbox.documents
   // Salida de audio virtual: el transporte avanza sin sonar (y funciona en el CI, sin tarjeta de sonido).
   env.SOUNDSGOOD_AUDIO_DEVICE = 'virtual'
+  // Entrada simulada: grabar produce un tono de 440 Hz en lugar de abrir el micrófono.
+  env.SOUNDSGOOD_AUDIO_INPUT = 'simulated'
 
   app = await electron.launch({ args: ['.'], cwd: editorDir, env })
   window = await app.firstWindow()
@@ -80,6 +82,13 @@ function writeWav(file: string, seconds: number): void {
   header.write('data', 36)
   header.writeUInt32LE(data.length, 40)
   writeFileSync(file, Buffer.concat([header, data]))
+}
+
+/** "Elige un sonido" → "Abrir desde tu computadora…" (con el diálogo del sistema simulado). */
+async function importFromComputer(paths: string[]): Promise<void> {
+  await mockOpenDialog(paths)
+  await window.getByRole('button', { name: 'Elige un sonido' }).click()
+  await window.getByRole('button', { name: 'Abrir desde tu computadora…' }).click()
 }
 
 /** Hace que el próximo diálogo de abrir archivos "elija" estas rutas. */
@@ -205,8 +214,7 @@ test('importar un audio lo muestra en la línea de tiempo y se puede reproducir'
   await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
   await expect(heading('Proyecto sin título')).toBeVisible()
 
-  await mockOpenDialog([wav])
-  await window.getByRole('button', { name: 'Elige un sonido' }).click()
+  await importFromComputer([wav])
 
   const track = window.getByRole('group', { name: 'Pista entrevista.wav' })
   await expect(track.getByTestId('clip')).toContainText('entrevista.wav')
@@ -234,8 +242,7 @@ test('edición: cortar, deshacer, rehacer, silenciar y borrar', async () => {
   const wav = join(sandbox.userData, '..', 'edicion.wav')
   writeWav(wav, 3)
   await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
-  await mockOpenDialog([wav])
-  await window.getByRole('button', { name: 'Elige un sonido' }).click()
+  await importFromComputer([wav])
   await window.getByTestId('clip').click()
   await window.evaluate(() =>
     (globalThis as unknown as { engine: { seek(seconds: number): Promise<unknown> } }).engine.seek(
@@ -264,8 +271,7 @@ test('edición: zoom, scroll y arrastre entre pistas conservan la posición', as
   const wav = join(sandbox.userData, '..', 'mover.wav')
   writeWav(wav, 3)
   await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
-  await mockOpenDialog([wav])
-  await window.getByRole('button', { name: 'Elige un sonido' }).click()
+  await importFromComputer([wav])
   await expect(window.getByTestId('clip')).toHaveCount(1)
   await window.getByRole('button', { name: 'Agregar pista' }).click()
   const lane = window.getByRole('group', { name: 'Pista Pista 2' })
@@ -299,4 +305,78 @@ test('edición: zoom, scroll y arrastre entre pistas conservan la posición', as
   await expect(
     window.getByRole('group', { name: 'Pista mover.wav' }).getByTestId('clip')
   ).toHaveCount(1)
+})
+
+test('grabar: Grabar audio → Grabando → ¿Suena bien? → Usar', async () => {
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await expect(heading('Proyecto sin título')).toBeVisible()
+
+  await window.getByRole('button', { name: 'Grabar una pista' }).click()
+  await expect(window.getByRole('dialog', { name: 'Grabar audio' })).toBeVisible()
+  await window.getByRole('button', { name: 'Comenzar a grabar' }).click()
+
+  // El motor graba la entrada simulada: el cronómetro avanza y el anillo reacciona al tono.
+  await expect(window.getByRole('dialog', { name: 'Grabando audio' })).toBeVisible()
+  await expect(window.getByRole('timer')).toHaveText('0:01', { timeout: 5000 })
+  await expect
+    .poll(async () => Number(await window.getByTestId('level-ring').getAttribute('data-level')))
+    .toBeGreaterThan(0.2)
+  await window.getByRole('button', { name: 'Detener la grabación' }).click()
+
+  // ¿Suena bien?: la toma se reproduce sola y dura lo que se grabó.
+  await expect(window.getByRole('dialog', { name: '¿Suena bien?' })).toBeVisible()
+  await expect(window.getByTestId('preview-time')).toHaveText(/ \/ 0:0[12]$/)
+  await expect(window.getByRole('button', { name: 'Pausar' })).toBeVisible()
+
+  await window.getByRole('button', { name: 'Usar', exact: true }).click()
+  await expect(window.getByRole('dialog')).toHaveCount(0)
+  const track = window.getByRole('group', { name: 'Pista Grabación' })
+  await expect(track.getByTestId('clip')).toBeVisible()
+  expect(
+    existsSync(join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'audio', 'Grabación.wav'))
+  ).toBe(true)
+  await expect(window.getByText(/\/ 0:0[12]$/)).toBeVisible()
+})
+
+test('grabar: descartar y regrabar no deja nada en el proyecto', async () => {
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await window.getByRole('button', { name: 'Grabar una pista' }).click()
+  await window.getByRole('button', { name: 'Comenzar a grabar' }).click()
+  await expect(window.getByRole('timer')).toHaveText('0:00')
+  await window.getByRole('button', { name: 'Detener la grabación' }).click()
+  await expect(window.getByRole('dialog', { name: '¿Suena bien?' })).toBeVisible()
+
+  await window.getByRole('button', { name: 'descartar y regrabar' }).click()
+  await expect(window.getByRole('dialog', { name: 'Grabar audio' })).toBeVisible()
+  await window.keyboard.press('Escape')
+  await expect(window.getByRole('dialog')).toHaveCount(0)
+
+  await expect(window.getByTestId('clip')).toHaveCount(0)
+  // La carpeta audio/ del proyecto sigue vacía: la toma nunca llegó ahí.
+  expect(readdirSync(join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'audio'))).toEqual([])
+})
+
+test('elegir sonidos: escuchar la vista previa y usar varios', async () => {
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await window.getByRole('button', { name: 'Elige un sonido' }).click()
+  const chooser = window.getByRole('dialog', { name: 'Elegir sonidos' })
+  await expect(chooser.getByRole('region', { name: 'Efectos' })).toBeVisible()
+
+  // ▶ suena en el motor real y, al terminar (1.6 s), el botón regresa a ▶.
+  await chooser.getByRole('button', { name: 'Escuchar Campanita' }).click()
+  await expect(chooser.getByRole('button', { name: 'Pausar Campanita' })).toBeVisible()
+  await expect(chooser.getByRole('button', { name: 'Escuchar Campanita' })).toBeVisible({
+    timeout: 5000
+  })
+
+  await chooser.getByRole('checkbox', { name: 'Elegir Click' }).check()
+  await chooser.getByRole('checkbox', { name: 'Elegir Tono de 440 Hz' }).check()
+  await chooser.getByRole('button', { name: 'Usar (2)' }).click()
+
+  await expect(window.getByRole('group', { name: 'Pista click.wav' })).toBeVisible()
+  await expect(window.getByRole('group', { name: 'Pista tono-440.wav' })).toBeVisible()
+  const audio = join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'audio')
+  expect(existsSync(join(audio, 'click.wav'))).toBe(true)
+  expect(existsSync(join(audio, 'tono-440.wav'))).toBe(true)
+  await expect(window.getByText('/ 0:02')).toBeVisible()
 })

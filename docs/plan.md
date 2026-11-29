@@ -96,7 +96,7 @@ Cada proyecto es una carpeta `Nombre.sgproj/` dentro de la carpeta de guardado (
 
 ---
 
-> Hasta la etapa 6 (guardar `project.json`), las pistas importadas viven en memoria: al cerrar la app el audio sigue en `audio/` del proyecto, pero hay que volver a importarlo.
+> Hasta la etapa 6 (guardar `project.json`), las pistas importadas y grabadas viven en memoria: al cerrar la app el audio sigue en `audio/` del proyecto, pero hay que volver a importarlo.
 
 ---
 
@@ -133,14 +133,24 @@ en memoria hasta la persistencia de la etapa 6.
 
 **Objetivo:** el flujo Grabar audio → Grabando → ¿Suena bien? → Usar / descartar, y la vista previa en Elegir sonidos.
 
+**Implementada en la rama `feat/etapa-5` (2026-11-29).**
+
+Validación: 73 pruebas C++ (20 nuevas; la de MP3 se sigue omitiendo por falta de fixture), 5 del addon en Node y `electron.exe` (el escenario ahora también graba, escucha, usa y descarta tomas), 196 del editor y 11 E2E en Electron (3 nuevas, corridas dos veces seguidas). TypeScript y ESLint pasan. De paso se corrigió una carrera de la etapa 4: un Ctrl+Y justo después de Ctrl+Z se ignoraba mientras se volvía a leer la lista de proyectos (la prueba E2E de edición fallaba de forma intermitente).
+
+Detalles de cómo quedó:
+
+- El micrófono se abre con su propio `AudioDeviceManager` (`devices/input_service`) solo mientras se graba, para que Windows no lo marque en uso todo el tiempo. La salida pasa por `output_mixer`, que suma el transporte del proyecto y la vista previa sin locks.
+- Las tomas se graban en WAV de 32 bits flotante, a la frecuencia del micrófono, en una carpeta temporal por sesión del motor (`%TEMP%/SoundsGood/tomas-<uuid>`). Al usarla se decodifica a 48 kHz y se mueve a `audio/Grabación.wav` (`Grabación (2).wav`, …). Las que no se usan se borran al cerrar el motor.
+- Cerrar el modal a medias descarta la grabación o la toma. Mientras se graba o se revisa, un clic fuera del modal no lo cierra (Escape sí).
+- "Elige un sonido" ahora abre "Elegir sonidos". La biblioteca son 8 sonidos de ejemplo que se generan con código en la carpeta de datos de la app (`sonidos-de-ejemplo/`), sin archivos de terceros. "Tus audios" queda vacío hasta la etapa 9. El diálogo del sistema sigue disponible con "Abrir desde tu computadora…".
+- **Entrada simulada:** `SOUNDSGOOD_AUDIO_INPUT=simulated` graba un tono de 440 Hz (con el volumen subiendo y bajando) en lugar del micrófono. La usan las pruebas E2E.
+
 | # | Paso | Prueba |
 |---|---|---|
-| 5.1 | `recorder`: entrada → FIFO → WAV en disco en un hilo aparte; nivel RMS atómico | Catch2: alimentar el recorder con bloques sintéticos (sin dispositivo) → el WAV contiene exactamente esas muestras; el RMS de un seno es el esperado |
-| 5.2 | Tomas temporales: `stopRecording` → toma; `commitTake` la mueve a `audio/` y agrega una pista; `discardTake` la borra | Catch2 + `node:test` |
-| 5.3 | `preview_player`: reproducir un archivo o una toma, independiente del transporte del proyecto | Catch2: posición y fin de reproducción |
-| 5.4 | UI: los tres modales; el anillo que reacciona al nivel y el cronómetro; "Elegir sonidos" con ▶ de vista previa y selección múltiple (por ahora con sonidos locales de ejemplo) | Vitest: transiciones entre estados del modal. Playwright: el flujo completo con el motor en modo de entrada simulada |
-
-Para las pruebas E2E el motor necesita un **modo de entrada simulada** que genere un tono en lugar de usar el micrófono. Se activa con una variable de entorno solo en pruebas.
+| 5.1 | ✅ `recording/recorder`: entrada → FIFO (`AudioFormatWriter::ThreadedWriter`) → WAV en disco en un hilo aparte; nivel RMS atómico. `devices/input_service` abre el micrófono o la entrada simulada | ✅ `recorder_tests.cpp`: el WAV contiene exactamente las muestras (bloques irregulares, mono → estéreo), RMS de un seno = A/√2, bloques fuera de start/stop se ignoran, FIFO llena cuenta lo perdido, la entrada simulada graba 440 Hz al ritmo del tiempo real |
+| 5.2 | ✅ Tomas temporales: `stopRecording` → toma; `commitTake` la mueve a `audio/` y agrega una pista; `discardTake` la borra | ✅ `takes_tests.cpp` (Catch2) y `engine-scenario.test.mjs` (`node:test`, en Node y `electron.exe`) |
+| 5.3 | ✅ `playback/preview_player`: reproducir un archivo o una toma, independiente del transporte del proyecto | ✅ `preview_player_tests.cpp`: posición, fin de reproducción, seek, mono en dos canales y que no mueve el transporte |
+| 5.4 | ✅ UI: los tres modales (`components/recording/RecordDialog`); el anillo que reacciona al nivel (`LevelRing`) y el cronómetro; "Elegir sonidos" (`components/sounds/ChooseSoundsDialog`) con ▶ de vista previa y selección múltiple, con sonidos locales de ejemplo | ✅ Vitest: `recording.test.tsx` (transiciones entre estados, descartar al cerrar, sin micrófono; vista previa, selección, búsqueda) y `example-sounds.test.ts`. Playwright: grabar → usar, grabar → descartar y elegir sonidos, con el motor en modo de entrada simulada |
 
 ---
 

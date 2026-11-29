@@ -11,7 +11,10 @@
 #include "core/model/project.h"
 #include "core/commands/command_history.h"
 #include "devices/device_service.h"
+#include "devices/input_service.h"
+#include "playback/preview_player.h"
 #include "playback/transport.h"
+#include "recording/recorder.h"
 #include "sources/audio_decoder.h"
 
 namespace soundsgood::audio
@@ -26,6 +29,17 @@ namespace soundsgood::audio
         decoded_audio audio;
     };
 
+    /** Una grabación terminada que todavía no se usa ni se descarta. */
+    struct take
+    {
+        std::string id;
+        juce::File file;
+        /** Samples por canal, a `sample_rate` (la del micrófono). */
+        std::int64_t length = 0;
+        double sample_rate = 0;
+        int channels = 0;
+    };
+
     /**
      * Dueño de los proyectos abiertos, sus fuentes decodificadas, el transporte
      * y la salida de audio. Todos los métodos se llaman desde el hilo principal,
@@ -34,7 +48,12 @@ namespace soundsgood::audio
     class audio_engine
     {
     public:
-        audio_engine();
+        /**
+         * `takes_folder`: dónde se guardan las tomas mientras no se usan. Por
+         * defecto, una carpeta nueva dentro de la carpeta temporal del sistema.
+         * Se borra (con las tomas que quedaron sin usar) al destruir el motor.
+         */
+        explicit audio_engine(juce::File takes_folder = {});
         ~audio_engine();
 
         output_info start_output(bool force_virtual);
@@ -68,6 +87,31 @@ namespace soundsgood::audio
         transport& playback() { return transport_; }
         const transport& playback() const { return transport_; }
 
+        // Grabación --------------------------------------------------------
+
+        /** Abre el micrófono (o la entrada simulada) y empieza una toma nueva. */
+        input_info start_recording(bool simulated);
+        /** Termina la toma y la deja pendiente hasta usarla o descartarla. */
+        take stop_recording();
+        const recorder& recording() const { return recorder_; }
+        const take& find_take(const std::string& take_id) const;
+        /** Borra el archivo de la toma ("descartar y regrabar"). */
+        void discard_take(const std::string& take_id);
+        /** Saca la toma de las pendientes para usarla en un proyecto; regresa su archivo. */
+        juce::File claim_take(const std::string& take_id);
+        /**
+         * Decodifica la toma y la mueve a <carpeta>/audio/ como "Grabación.wav"
+         * (sin pisar otra). Tarda: se llama desde un hilo de trabajo.
+         */
+        static prepared_import prepare_take(const std::string& project_folder, const std::string& take_path);
+
+        // Vista previa -----------------------------------------------------
+
+        /** Decodifica un archivo a la frecuencia de salida. Cualquier hilo. */
+        static std::shared_ptr<const juce::AudioBuffer<float>> decode_preview(const std::string& path);
+        preview_player& preview() { return preview_; }
+        const preview_player& preview() const { return preview_; }
+
     private:
         struct open_project_data
         {
@@ -84,6 +128,16 @@ namespace soundsgood::audio
         std::map<std::string, open_project_data> projects_;
         std::string active_;
         transport transport_;
+        preview_player preview_;
+        output_mixer mixer_{transport_, preview_};
+
+        juce::File takes_folder_;
+        std::map<std::string, take> takes_;
+        int next_take_ = 1;
+        recorder recorder_;
+        juce::File recording_file_;
+        input_service input_;
+
         device_service output_;
     };
 }

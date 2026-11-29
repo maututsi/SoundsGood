@@ -14,6 +14,8 @@ export interface ModalProps {
   centered?: boolean
   /** Elemento que recibe el foco al abrir (por defecto, el propio diálogo). */
   initialFocusRef?: RefObject<HTMLElement | null>
+  /** Cerrar al hacer clic fuera (no conviene mientras se graba). Escape siempre cierra. */
+  closeOnOutsideClick?: boolean
   children?: ReactNode
 }
 
@@ -29,6 +31,7 @@ export function Modal({
   size = 'sm',
   centered = false,
   initialFocusRef,
+  closeOnOutsideClick = true,
   children
 }: ModalProps): React.JSX.Element | null {
   const titleId = useId()
@@ -66,7 +69,7 @@ export function Modal({
       className={styles.overlay}
       data-testid="modal-overlay"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (closeOnOutsideClick && event.target === event.currentTarget) onClose()
       }}
     >
       <div
