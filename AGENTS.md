@@ -1,0 +1,1 @@
+Sin atribución IA en los commits.
