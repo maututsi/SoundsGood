@@ -90,9 +90,12 @@ add_library(soundsgood-audio STATIC
     src/audio/analysis/waveform_peaks.cpp
     src/audio/audio_engine.cpp
     src/audio/devices/device_service.cpp
+    src/audio/devices/input_service.cpp
     src/audio/playback/playback_graph.cpp
+    src/audio/playback/preview_player.cpp
     src/audio/playback/timeline_renderer.cpp
     src/audio/playback/transport.cpp
+    src/audio/recording/recorder.cpp
     src/audio/sources/audio_decoder.cpp
     src/api/engine_api.cpp
 )
@@ -211,7 +214,10 @@ if(SOUNDSGOOD_BUILD_TESTS)
         tests/cpp/engine_api_tests.cpp
         tests/cpp/graph_exchange_tests.cpp
         tests/cpp/import_tests.cpp
+        tests/cpp/preview_player_tests.cpp
         tests/cpp/project_model_tests.cpp
+        tests/cpp/recorder_tests.cpp
+        tests/cpp/takes_tests.cpp
         tests/cpp/test_signals.cpp
         tests/cpp/timeline_renderer_tests.cpp
         tests/cpp/transport_tests.cpp

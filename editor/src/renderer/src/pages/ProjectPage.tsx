@@ -5,6 +5,8 @@ import { Link, useParams } from 'react-router'
 import { Timeline } from '../components/editor/Timeline'
 import { TransportBar } from '../components/editor/TransportBar'
 import { PageHeader } from '../components/layout/PageHeader'
+import { RecordDialog } from '../components/recording/RecordDialog'
+import { ChooseSoundsDialog } from '../components/sounds/ChooseSoundsDialog'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { DropZone } from '../components/ui/DropZone'
@@ -36,6 +38,7 @@ export function ProjectPage(): React.JSX.Element {
   const selected = selection?.projectId === projectId ? selection.id : null
   const selectedClip = engine.project?.tracks.flatMap((t) => t.clips).find((c) => c.id === selected)
   const [zoom, setZoom] = useState(1)
+  const [dialog, setDialog] = useState<'record' | 'sounds' | null>(null)
   const { undo, redo } = engine
   useEffect(() => {
     const handle = (event: KeyboardEvent): void => {
@@ -62,17 +65,20 @@ export function ProjectPage(): React.JSX.Element {
     if (project) openProject(project.id)
   }, [project, openProject])
 
-  // Espacio reproduce o pausa, salvo que el foco esté en un campo o un botón.
+  // Espacio reproduce o pausa, salvo que el foco esté en un campo o un botón
+  // o que haya un diálogo abierto (grabar, elegir sonidos).
   const { togglePlay } = engine
+  const dialogOpen = dialog !== null
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
+      if (dialogOpen) return
       if (event.code !== 'Space' || event.repeat || isInteractive(event.target)) return
       event.preventDefault()
       togglePlay()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [togglePlay])
+  }, [togglePlay, dialogOpen])
 
   if (!project) {
     return (
@@ -232,14 +238,18 @@ export function ProjectPage(): React.JSX.Element {
             engine.importing ? 'Importando…' : 'Arrastra un audio aquí para sumarlo como pista o'
           }
           action={
-            <Button disabled={!engineReady || engine.importing} onClick={engine.chooseAndImport}>
+            <Button disabled={!engineReady || engine.importing} onClick={() => setDialog('sounds')}>
               Elige un sonido
             </Button>
           }
         >
           <div className={styles.record}>
             <span className={styles.recordHint}>También puedes</span>
-            <Button icon={<span className={styles.recordDot} />}>
+            <Button
+              icon={<span className={styles.recordDot} />}
+              disabled={!engineReady || engine.importing}
+              onClick={() => setDialog('record')}
+            >
               {hasTracks ? 'Grabar nueva pista' : 'Grabar una pista'}
             </Button>
           </div>
@@ -253,6 +263,18 @@ export function ProjectPage(): React.JSX.Element {
           onSkip={engine.skip}
         />
       )}
+
+      <RecordDialog
+        open={dialog === 'record'}
+        onClose={() => setDialog(null)}
+        onUse={engine.commitTake}
+      />
+      <ChooseSoundsDialog
+        open={dialog === 'sounds'}
+        onClose={() => setDialog(null)}
+        onUse={(paths) => void engine.importFiles(paths)}
+        onBrowse={() => void engine.chooseAndImport()}
+      />
     </>
   )
 }

@@ -2,7 +2,14 @@
 // abrir proyectos en su carpeta, importar audios (y guardar la nueva duración
 // en meta.json), picos y transporte. No depende de Electron.
 
-import type { EngineCommand, EngineProjectState, TransportState } from '../../shared/engine'
+import type {
+  EngineCommand,
+  EngineProjectState,
+  PreviewState,
+  RecordingInput,
+  Take,
+  TransportState
+} from '../../shared/engine'
 import type { EngineAddon } from './engine-service'
 
 export interface EngineControllerDeps {
@@ -13,6 +20,8 @@ export interface EngineControllerDeps {
   }
   /** Muestra el diálogo para elegir audios; regresa las rutas (vacío si se canceló). */
   chooseAudioFiles: () => Promise<string[]>
+  /** Grabar de la entrada simulada (un tono) en vez del micrófono: solo en pruebas. */
+  simulatedInput?: boolean
 }
 
 export interface EngineController {
@@ -27,6 +36,16 @@ export interface EngineController {
   play(): TransportState
   pause(): TransportState
   seek(seconds: number): TransportState
+  startRecording(): RecordingInput
+  stopRecording(): Take
+  discardTake(takeId: string): void
+  commitTake(projectId: string, takeId: string): Promise<EngineProjectState>
+  previewFile(path: string): Promise<PreviewState>
+  previewTake(takeId: string): Promise<PreviewState>
+  previewPlay(): PreviewState
+  previewPause(): PreviewState
+  previewSeek(seconds: number): PreviewState
+  previewStop(): PreviewState
 }
 
 export function createEngineController(deps: EngineControllerDeps): EngineController {
@@ -83,6 +102,36 @@ export function createEngineController(deps: EngineControllerDeps): EngineContro
 
     play: () => deps.addon().play(),
     pause: () => deps.addon().pause(),
-    seek: (seconds) => deps.addon().seek(seconds)
+    seek: (seconds) => deps.addon().seek(seconds),
+
+    startRecording() {
+      // No se graba encima de lo que suena: se pausan el proyecto y la vista previa.
+      deps.addon().pause()
+      deps.addon().previewStop()
+      return deps.addon().startRecording(deps.simulatedInput ?? false)
+    },
+    stopRecording: () => deps.addon().stopRecording(),
+    discardTake(takeId) {
+      deps.addon().previewStop()
+      deps.addon().discardTake(takeId)
+    },
+    async commitTake(projectId, takeId) {
+      await open(projectId)
+      const state = await deps.addon().commitTake(projectId, takeId)
+      await deps.projects.updateDuration(projectId, state.length / state.sampleRate)
+      return state
+    },
+    previewFile(path) {
+      deps.addon().pause()
+      return deps.addon().previewFile(path)
+    },
+    previewTake(takeId) {
+      deps.addon().pause()
+      return deps.addon().previewTake(takeId)
+    },
+    previewPlay: () => deps.addon().previewPlay(),
+    previewPause: () => deps.addon().previewPause(),
+    previewSeek: (seconds) => deps.addon().previewSeek(seconds),
+    previewStop: () => deps.addon().previewStop()
   }
 }

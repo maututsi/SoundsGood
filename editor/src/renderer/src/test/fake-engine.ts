@@ -1,6 +1,7 @@
 // Motor de audio falso para las pruebas del renderer: mismo contrato que
 // window.engine, en memoria. Importar agrega una pista de `secondsPerImport`
-// segundos y el transporte avisa a los que escuchan, como el real.
+// segundos y el transporte, la vista previa y la grabación avisan a los que
+// escuchan, como el real.
 
 import { vi } from 'vitest'
 
@@ -9,6 +10,10 @@ import type {
   EngineBridge,
   EngineProjectState,
   EngineStatus,
+  ExampleSound,
+  PreviewState,
+  RecordingState,
+  Take,
   TransportState
 } from '../../../shared/engine'
 
@@ -19,13 +24,75 @@ export interface FakeEngineOptions {
   /** Rutas que "elige" el usuario en el diálogo de "Elige un sonido" (vacío = cancela). */
   chosenFiles?: string[]
   secondsPerImport?: number
+  /** Duración de cada toma grabada. */
+  secondsPerTake?: number
+  /** Si se define, startRecording falla con este mensaje (p. ej. sin micrófono). */
+  recordingError?: string
+  exampleSounds?: ExampleSound[]
 }
 
 export interface FakeEngine extends EngineBridge {
   /** Simula un aviso del hilo del motor (p. ej. la posición avanzando). */
   emit(state: Partial<TransportState>): void
+  /** Simula un aviso de la grabación (nivel y tiempo). */
+  emitRecording(state: Partial<RecordingState>): void
+  /** Simula un aviso de la vista previa. */
+  emitPreview(state: Partial<PreviewState>): void
   projects: Map<string, EngineProjectState>
+  /** Tomas pendientes (ni usadas ni descartadas). */
+  takes: Map<string, Take>
 }
+
+export const FAKE_EXAMPLE_SOUNDS: ExampleSound[] = [
+  {
+    id: 'campanita',
+    title: 'Campanita',
+    author: 'Sounds Good',
+    category: 'Efectos',
+    durationSeconds: 1.6,
+    path: 'C:\\Ejemplos\\campanita.wav'
+  },
+  {
+    id: 'click',
+    title: 'Click',
+    author: 'Sounds Good',
+    category: 'Efectos',
+    durationSeconds: 0.25,
+    path: 'C:\\Ejemplos\\click.wav'
+  },
+  {
+    id: 'burbuja',
+    title: 'Burbuja',
+    author: 'Sounds Good',
+    category: 'Efectos',
+    durationSeconds: 0.5,
+    path: 'C:\\Ejemplos\\burbuja.wav'
+  },
+  {
+    id: 'viento',
+    title: 'Viento',
+    author: 'Sounds Good',
+    category: 'Efectos',
+    durationSeconds: 3,
+    path: 'C:\\Ejemplos\\viento.wav'
+  },
+  {
+    id: 'ruido',
+    title: 'Ruido rosa',
+    author: 'Sounds Good',
+    category: 'Efectos',
+    durationSeconds: 2,
+    path: 'C:\\Ejemplos\\ruido.wav'
+  },
+  {
+    id: 'tono-440',
+    title: 'Tono de 440 Hz',
+    author: 'Sounds Good',
+    category: 'Tonos',
+    durationSeconds: 2,
+    path: 'C:\\Ejemplos\\tono-440.wav'
+  }
+]
 
 export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
   const projects = new Map<string, EngineProjectState>()
@@ -39,6 +106,34 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
     sampleRate: SAMPLE_RATE
   }
   let ids = 0
+  const recordingListeners = new Set<(state: RecordingState) => void>()
+  const previewListeners = new Set<(state: PreviewState) => void>()
+  let recordingState: RecordingState = {
+    recording: false,
+    level: 0,
+    position: 0,
+    sampleRate: SAMPLE_RATE
+  }
+  let previewState: PreviewState = {
+    playing: false,
+    position: 0,
+    length: 0,
+    sampleRate: SAMPLE_RATE
+  }
+  const takes = new Map<string, Take>()
+  let takeIds = 0
+
+  function updateRecording(changes: Partial<RecordingState>): RecordingState {
+    recordingState = { ...recordingState, ...changes }
+    recordingListeners.forEach((listener) => listener(recordingState))
+    return recordingState
+  }
+
+  function updatePreview(changes: Partial<PreviewState>): PreviewState {
+    previewState = { ...previewState, ...changes }
+    previewListeners.forEach((listener) => listener(previewState))
+    return previewState
+  }
 
   function project(projectId: string): EngineProjectState {
     let state = projects.get(projectId)
@@ -68,9 +163,17 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
     if (!/\.(wav|flac|ogg|mp3|aiff?)$/i.test(fileName)) {
       throw new Error(`No se pudo abrir ${fileName}. Usa un archivo WAV, FLAC, OGG, AIFF o MP3.`)
     }
+    return addTrack(projectId, fileName, fileName, secondsPerImport * SAMPLE_RATE)
+  }
+
+  function addTrack(
+    projectId: string,
+    fileName: string,
+    trackName: string,
+    length: number
+  ): EngineProjectState {
     histories.delete(projectId)
     const current = project(projectId)
-    const length = secondsPerImport * SAMPLE_RATE
     const sourceId = `src-${++ids}`
     const next: EngineProjectState = {
       ...current,
@@ -82,7 +185,7 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
         ...current.tracks,
         {
           id: `trk-${++ids}`,
-          name: fileName,
+          name: trackName,
           muted: false,
           clips: [{ id: `clp-${++ids}`, sourceId, timelineStart: 0, sourceStart: 0, length }]
         }
@@ -221,6 +324,81 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
     pathForFile: (file: File) => `C:\\Audio\\${file.name}`,
     emit: (changes) => {
       update(changes)
+    },
+
+    takes,
+    startRecording: vi.fn(async () => {
+      if (options.recordingError) throw new Error(options.recordingError)
+      if (recordingState.recording) throw new Error('Ya se está grabando.')
+      update({ playing: false })
+      updatePreview({ playing: false, position: 0, length: 0 })
+      updateRecording({ recording: true, level: 0, position: 0 })
+      return {
+        deviceName: 'Micrófono (prueba)',
+        simulated: true,
+        sampleRate: SAMPLE_RATE,
+        channels: 1
+      }
+    }),
+    stopRecording: vi.fn(async () => {
+      if (!recordingState.recording) throw new Error('No se está grabando.')
+      updateRecording({ recording: false, level: 0 })
+      const take: Take = {
+        id: `toma-${++takeIds}`,
+        length: (options.secondsPerTake ?? 3) * SAMPLE_RATE,
+        sampleRate: SAMPLE_RATE,
+        channels: 1
+      }
+      takes.set(take.id, take)
+      return take
+    }),
+    discardTake: vi.fn(async (takeId: string) => {
+      takes.delete(takeId)
+    }),
+    commitTake: vi.fn(async (projectId: string, takeId: string) => {
+      const take = takes.get(takeId)
+      if (!take) throw new Error('No se encontró la grabación.')
+      takes.delete(takeId)
+      updatePreview({ playing: false, position: 0, length: 0 })
+      return addTrack(projectId, 'Grabación.wav', 'Grabación', take.length)
+    }),
+    onRecording: (listener) => {
+      recordingListeners.add(listener)
+      return () => recordingListeners.delete(listener)
+    },
+    previewFile: vi.fn(async (path: string) => {
+      const sound = (options.exampleSounds ?? FAKE_EXAMPLE_SOUNDS).find(
+        (item) => item.path === path
+      )
+      return updatePreview({
+        playing: true,
+        position: 0,
+        length: Math.round((sound?.durationSeconds ?? 2) * SAMPLE_RATE)
+      })
+    }),
+    previewTake: vi.fn(async (takeId: string) => {
+      const take = takes.get(takeId)
+      if (!take) throw new Error('No se encontró la grabación.')
+      return updatePreview({ playing: true, position: 0, length: take.length })
+    }),
+    previewPlay: vi.fn(async () => updatePreview({ playing: previewState.length > 0 })),
+    previewPause: vi.fn(async () => updatePreview({ playing: false })),
+    previewSeek: vi.fn(async (seconds: number) =>
+      updatePreview({
+        position: Math.min(previewState.length, Math.max(0, Math.round(seconds * SAMPLE_RATE)))
+      })
+    ),
+    previewStop: vi.fn(async () => updatePreview({ playing: false, position: 0, length: 0 })),
+    onPreview: (listener) => {
+      previewListeners.add(listener)
+      return () => previewListeners.delete(listener)
+    },
+    listExampleSounds: vi.fn(async () => options.exampleSounds ?? FAKE_EXAMPLE_SOUNDS),
+    emitRecording: (changes) => {
+      updateRecording(changes)
+    },
+    emitPreview: (changes) => {
+      updatePreview(changes)
     }
   }
   return engine

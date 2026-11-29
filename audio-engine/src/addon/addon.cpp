@@ -3,16 +3,18 @@
 //
 // Hilos:
 // - Todas las funciones exportadas corren en el hilo principal de Node.
-// - importFile y getPeaks hacen el trabajo pesado en hilos de libuv (AsyncWorker)
-//   y regresan una Promise.
-// - Un hilo "notificador" lee el estado del transporte (solo atómicos) unas
-//   30 veces por segundo y lo manda a JS con una ThreadSafeFunction.
+// - importFile, getPeaks, commitTake, previewFile y previewTake hacen el trabajo
+//   pesado en hilos de libuv (AsyncWorker) y regresan una Promise.
+// - Hilos "notificadores" leen el estado del transporte, de la vista previa y de
+//   la grabación (solo atómicos) unas 30 veces por segundo y lo mandan a JS con
+//   una ThreadSafeFunction.
 
 #include <napi.h>
 
 #include <atomic>
 #include <cmath>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <thread>
 
@@ -93,6 +95,36 @@ namespace
         result.Set("position", number(env, state.position));
         result.Set("length", number(env, state.length));
         result.Set("sampleRate", state.sample_rate);
+        return result;
+    }
+
+    Napi::Object to_js(Napi::Env env, const api::preview_state& state)
+    {
+        Napi::Object result = Napi::Object::New(env);
+        result.Set("playing", state.playing);
+        result.Set("position", number(env, state.position));
+        result.Set("length", number(env, state.length));
+        result.Set("sampleRate", state.sample_rate);
+        return result;
+    }
+
+    Napi::Object to_js(Napi::Env env, const api::recording_state& state)
+    {
+        Napi::Object result = Napi::Object::New(env);
+        result.Set("recording", state.recording);
+        result.Set("level", state.level);
+        result.Set("position", number(env, state.position));
+        result.Set("sampleRate", state.sample_rate);
+        return result;
+    }
+
+    Napi::Object to_js(Napi::Env env, const api::take_state& take)
+    {
+        Napi::Object result = Napi::Object::New(env);
+        result.Set("id", take.id);
+        result.Set("length", number(env, take.length));
+        result.Set("sampleRate", take.sample_rate);
+        result.Set("channels", take.channels);
         return result;
     }
 
@@ -230,17 +262,140 @@ namespace
         std::vector<float> peaks_;
     };
 
-    // ---------------------------------------------------------------------
-    // Notificaciones del transporte
-    // ---------------------------------------------------------------------
-
-    class transport_notifier
+    /** "Usar" la toma: la mueve al proyecto y la decodifica, luego la agrega como pista. */
+    class commit_take_worker : public Napi::AsyncWorker
     {
     public:
+        commit_take_worker(Napi::Env env, std::string project_id, std::string folder, std::string take_path)
+            : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)),
+              project_id_(std::move(project_id)), folder_(std::move(folder)), take_path_(std::move(take_path))
+        {
+        }
+
+        Napi::Promise promise() const { return deferred_.Promise(); }
+
+        void Execute() override
+        {
+            try
+            {
+                import_ = api::engine::prepare_take(folder_, take_path_);
+            }
+            catch (const std::exception& error)
+            {
+                SetError(error.what());
+            }
+        }
+
+        void OnOK() override
+        {
+            Napi::Env env = Env();
+            try
+            {
+                deferred_.Resolve(to_js(env, require_engine(env).add_import(project_id_, import_)));
+            }
+            catch (const Napi::Error& error)
+            {
+                deferred_.Reject(error.Value());
+            }
+            catch (const std::exception& error)
+            {
+                deferred_.Reject(Napi::Error::New(env, error.what()).Value());
+            }
+        }
+
+        void OnError(const Napi::Error& error) override { deferred_.Reject(error.Value()); }
+
+    private:
+        Napi::Promise::Deferred deferred_;
+        std::string project_id_, folder_, take_path_;
+        api::import_handle import_;
+    };
+
+    /**
+     * Cada pedido de vista previa tiene un número. Si llega otro (o se detiene)
+     * antes de terminar de decodificar, el anterior ya no cambia lo que suena.
+     */
+    std::uint64_t preview_request = 0;
+
+    class preview_worker : public Napi::AsyncWorker
+    {
+    public:
+        preview_worker(Napi::Env env, std::string path, std::uint64_t request)
+            : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)), path_(std::move(path)),
+              request_(request)
+        {
+        }
+
+        Napi::Promise promise() const { return deferred_.Promise(); }
+
+        void Execute() override
+        {
+            try
+            {
+                audio_ = api::engine::decode_preview(path_);
+            }
+            catch (const std::exception& error)
+            {
+                SetError(error.what());
+            }
+        }
+
+        void OnOK() override
+        {
+            Napi::Env env = Env();
+            try
+            {
+                auto& e = require_engine(env);
+                if (request_ == preview_request)
+                {
+                    e.set_preview(audio_);
+                    deferred_.Resolve(to_js(env, e.preview_play()));
+                }
+                else
+                {
+                    deferred_.Resolve(to_js(env, e.preview_snapshot()));
+                }
+            }
+            catch (const Napi::Error& error)
+            {
+                deferred_.Reject(error.Value());
+            }
+            catch (const std::exception& error)
+            {
+                deferred_.Reject(Napi::Error::New(env, error.what()).Value());
+            }
+        }
+
+        void OnError(const Napi::Error& error) override { deferred_.Reject(error.Value()); }
+
+    private:
+        Napi::Promise::Deferred deferred_;
+        std::string path_;
+        std::uint64_t request_;
+        api::source_buffer audio_;
+    };
+
+    // ---------------------------------------------------------------------
+    // Notificaciones (transporte, vista previa y grabación)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Lee un estado con `read` (solo atómicos) ~30 veces por segundo en un hilo
+     * propio y, si cambió, lo manda a JS.
+     */
+    template <typename State>
+    class state_notifier
+    {
+    public:
+        using reader = std::function<State()>;
+        using comparer = std::function<bool(const State&, const State&)>;
+
+        state_notifier(const char* name, reader read, comparer same) : name_(name), read_(std::move(read)), same_(std::move(same)) {}
+
         void start(Napi::Env env, Napi::Function callback)
         {
             stop();
-            tsfn_ = Napi::ThreadSafeFunction::New(env, callback, "soundsgood-transport", 0, 1);
+            tsfn_ = Napi::ThreadSafeFunction::New(env, callback, name_, 0, 1);
             tsfn_.Unref(env); // no mantiene vivo el proceso de Node
             running_ = true;
             thread_ = std::thread([this] { run(); });
@@ -260,19 +415,17 @@ namespace
     private:
         void run()
         {
-            api::transport_state last;
+            State last{};
             bool first = true;
             while (running_.load())
             {
-                const auto state = engine->playback_snapshot();
-                const bool changed = first || state.playing != last.playing || state.position != last.position
-                                     || state.length != last.length;
-                if (changed)
+                const State state = read_();
+                if (first || !same_(state, last))
                 {
-                    auto* data = new api::transport_state(state);
+                    auto* data = new State(state);
                     const napi_status status = tsfn_.NonBlockingCall(
-                        data, [](Napi::Env env, Napi::Function callback, api::transport_state* value) {
-                            std::unique_ptr<api::transport_state> owned(value);
+                        data, [](Napi::Env env, Napi::Function callback, State* value) {
+                            std::unique_ptr<State> owned(value);
                             if (env != nullptr && !callback.IsEmpty())
                                 callback.Call({to_js(env, *owned)});
                         });
@@ -285,12 +438,32 @@ namespace
             }
         }
 
+        const char* name_;
+        reader read_;
+        comparer same_;
         Napi::ThreadSafeFunction tsfn_;
         std::thread thread_;
         std::atomic<bool> running_{false};
     };
 
-    transport_notifier notifier;
+    state_notifier<api::transport_state> notifier(
+        "soundsgood-transport", [] { return engine->playback_snapshot(); },
+        [](const api::transport_state& a, const api::transport_state& b) {
+            return a.playing == b.playing && a.position == b.position && a.length == b.length;
+        });
+
+    state_notifier<api::preview_state> preview_notifier(
+        "soundsgood-preview", [] { return engine->preview_snapshot(); },
+        [](const api::preview_state& a, const api::preview_state& b) {
+            return a.playing == b.playing && a.position == b.position && a.length == b.length;
+        });
+
+    state_notifier<api::recording_state> recording_notifier(
+        "soundsgood-recording", [] { return engine->recording_snapshot(); },
+        [](const api::recording_state& a, const api::recording_state& b) {
+            // Mientras se graba, el nivel cambia en cada bloque: siempre se manda.
+            return !a.recording && !b.recording && a.position == b.position;
+        });
 
     // ---------------------------------------------------------------------
     // Funciones exportadas
@@ -458,9 +631,133 @@ namespace
         return info.Env().Undefined();
     }
 
+    Napi::Function listener_arg(const Napi::CallbackInfo& info, const char* name)
+    {
+        if (info.Length() < 1 || !info[0].IsFunction())
+            throw Napi::TypeError::New(info.Env(), std::string(name) + " necesita una función");
+        require_engine(info.Env());
+        return info[0].As<Napi::Function>();
+    }
+
+    Napi::Value on_preview(const Napi::CallbackInfo& info)
+    {
+        preview_notifier.start(info.Env(), listener_arg(info, "onPreview"));
+        return info.Env().Undefined();
+    }
+
+    Napi::Value on_recording(const Napi::CallbackInfo& info)
+    {
+        recording_notifier.start(info.Env(), listener_arg(info, "onRecording"));
+        return info.Env().Undefined();
+    }
+
+    Napi::Value start_recording(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            const bool simulated = info.Length() > 0 && info[0].ToBoolean().Value();
+            const auto input = require_engine(info.Env()).start_recording(simulated);
+            Napi::Object result = Napi::Object::New(info.Env());
+            result.Set("deviceName", input.device_name);
+            result.Set("simulated", input.simulated);
+            result.Set("sampleRate", input.sample_rate);
+            result.Set("channels", input.channels);
+            return result;
+        });
+    }
+
+    Napi::Value stop_recording(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value { return to_js(info.Env(), require_engine(info.Env()).stop_recording()); });
+    }
+
+    Napi::Value discard_take(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            require_engine(info.Env()).discard_take(string_arg(info, 0, "takeId"));
+            return info.Env().Undefined();
+        });
+    }
+
+    Napi::Value commit_take(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            auto& e = require_engine(info.Env());
+            const auto project_id = string_arg(info, 0, "projectId");
+            const auto take_id = string_arg(info, 1, "takeId");
+            const auto folder = e.project_folder(project_id); // valida que el proyecto esté abierto
+            // Si la vista previa está sonando la toma, se suelta antes de moverla.
+            ++preview_request;
+            e.preview_stop();
+            auto* worker = new commit_take_worker(info.Env(), project_id, folder, e.claim_take(take_id));
+            const auto promise = worker->promise();
+            worker->Queue();
+            return promise;
+        });
+    }
+
+    Napi::Value queue_preview(Napi::Env env, std::string path)
+    {
+        auto* worker = new preview_worker(env, std::move(path), ++preview_request);
+        const auto promise = worker->promise();
+        worker->Queue();
+        return promise;
+    }
+
+    Napi::Value preview_file(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            require_engine(info.Env());
+            return queue_preview(info.Env(), string_arg(info, 0, "path"));
+        });
+    }
+
+    Napi::Value preview_take(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            return queue_preview(info.Env(), require_engine(info.Env()).take_path(string_arg(info, 0, "takeId")));
+        });
+    }
+
+    Napi::Value preview_play(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value { return to_js(info.Env(), require_engine(info.Env()).preview_play()); });
+    }
+
+    Napi::Value preview_pause(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value { return to_js(info.Env(), require_engine(info.Env()).preview_pause()); });
+    }
+
+    Napi::Value preview_seek(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            return to_js(info.Env(), require_engine(info.Env()).preview_seek(number_arg(info, 0, "seconds")));
+        });
+    }
+
+    Napi::Value preview_stop(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            ++preview_request;
+            return to_js(info.Env(), require_engine(info.Env()).preview_stop());
+        });
+    }
+
+    Napi::Value get_preview(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value { return to_js(info.Env(), require_engine(info.Env()).preview_snapshot()); });
+    }
+
+    Napi::Value get_recording(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value { return to_js(info.Env(), require_engine(info.Env()).recording_snapshot()); });
+    }
+
     void shutdown_engine()
     {
         notifier.stop();
+        preview_notifier.stop();
+        recording_notifier.stop();
         if (engine)
         {
             engine->stop_output();
@@ -499,6 +796,20 @@ Napi::Object Init(Napi::Env env, Napi::Object exports)
     exports.Set("seek", Napi::Function::New(env, seek, "seek"));
     exports.Set("getTransport", Napi::Function::New(env, get_transport, "getTransport"));
     exports.Set("onTransport", Napi::Function::New(env, on_transport, "onTransport"));
+    exports.Set("startRecording", Napi::Function::New(env, start_recording, "startRecording"));
+    exports.Set("stopRecording", Napi::Function::New(env, stop_recording, "stopRecording"));
+    exports.Set("getRecording", Napi::Function::New(env, get_recording, "getRecording"));
+    exports.Set("onRecording", Napi::Function::New(env, on_recording, "onRecording"));
+    exports.Set("discardTake", Napi::Function::New(env, discard_take, "discardTake"));
+    exports.Set("commitTake", Napi::Function::New(env, commit_take, "commitTake"));
+    exports.Set("previewFile", Napi::Function::New(env, preview_file, "previewFile"));
+    exports.Set("previewTake", Napi::Function::New(env, preview_take, "previewTake"));
+    exports.Set("previewPlay", Napi::Function::New(env, preview_play, "previewPlay"));
+    exports.Set("previewPause", Napi::Function::New(env, preview_pause, "previewPause"));
+    exports.Set("previewSeek", Napi::Function::New(env, preview_seek, "previewSeek"));
+    exports.Set("previewStop", Napi::Function::New(env, preview_stop, "previewStop"));
+    exports.Set("getPreview", Napi::Function::New(env, get_preview, "getPreview"));
+    exports.Set("onPreview", Napi::Function::New(env, on_preview, "onPreview"));
     exports.Set("shutdown", Napi::Function::New(env, shutdown, "shutdown"));
     return exports;
 }

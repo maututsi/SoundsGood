@@ -7,6 +7,10 @@ import type {
   EngineProjectState,
   EngineStatus,
   EngineVersion,
+  PreviewState,
+  RecordingInput,
+  RecordingState,
+  Take,
   TransportState
 } from '../../shared/engine'
 
@@ -27,6 +31,20 @@ export interface EngineAddon {
   seek(seconds: number): TransportState
   getTransport(): TransportState
   onTransport(callback: (state: TransportState) => void): void
+  startRecording(simulated: boolean): RecordingInput
+  stopRecording(): Take
+  getRecording(): RecordingState
+  onRecording(callback: (state: RecordingState) => void): void
+  discardTake(takeId: string): void
+  commitTake(projectId: string, takeId: string): Promise<EngineProjectState>
+  previewFile(path: string): Promise<PreviewState>
+  previewTake(takeId: string): Promise<PreviewState>
+  previewPlay(): PreviewState
+  previewPause(): PreviewState
+  previewSeek(seconds: number): PreviewState
+  previewStop(): PreviewState
+  getPreview(): PreviewState
+  onPreview(callback: (state: PreviewState) => void): void
   shutdown(): void
 }
 

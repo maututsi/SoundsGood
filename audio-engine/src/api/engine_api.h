@@ -80,6 +80,44 @@ namespace soundsgood::api
         bool virtual_device = false;
     };
 
+    struct input_state
+    {
+        std::string device_name;
+        /** true si es la entrada simulada (un tono, para las pruebas). */
+        bool simulated = false;
+        double sample_rate = 0;
+        int channels = 0;
+    };
+
+    /** Nivel y tiempo de la grabación en curso. Solo lee atómicos: sirve en cualquier hilo. */
+    struct recording_state
+    {
+        bool recording = false;
+        /** RMS del último bloque, 0 – 1. */
+        float level = 0;
+        /** Samples grabados (por canal) a `sample_rate`. */
+        std::int64_t position = 0;
+        double sample_rate = 0;
+    };
+
+    /** Una toma terminada, pendiente de usar o descartar. */
+    struct take_state
+    {
+        std::string id;
+        std::int64_t length = 0;
+        double sample_rate = 0;
+        int channels = 0;
+    };
+
+    /** Estado de la vista previa. Posiciones a la frecuencia del proyecto. */
+    struct preview_state
+    {
+        bool playing = false;
+        std::int64_t position = 0;
+        std::int64_t length = 0;
+        int sample_rate = 0;
+    };
+
     /** Audio importado y decodificado fuera del hilo principal. */
     using import_handle = std::shared_ptr<audio::prepared_import>;
 
@@ -126,6 +164,32 @@ namespace soundsgood::api
         transport_state transport() const;
         /** Como transport(), pero sin project_id: solo lee atómicos, así que sirve en cualquier hilo. */
         transport_state playback_snapshot() const;
+
+        // Grabación (los modales Grabar audio → Grabando → ¿Suena bien?)
+        input_state start_recording(bool simulated);
+        take_state stop_recording();
+        /** Cualquier hilo. */
+        recording_state recording_snapshot() const;
+        /** Ruta del archivo de una toma pendiente (para escucharla). */
+        std::string take_path(const std::string& take_id) const;
+        void discard_take(const std::string& take_id);
+        /** Saca la toma de las pendientes; regresa la ruta de su archivo. */
+        std::string claim_take(const std::string& take_id);
+        /** Decodifica la toma y la mueve a audio/ del proyecto. Tarda: va en un hilo de trabajo. */
+        static import_handle prepare_take(const std::string& project_folder, const std::string& take_path);
+
+        // Vista previa (¿Suena bien? y Elegir sonidos)
+        /** Decodifica un archivo para la vista previa. Tarda: va en un hilo de trabajo. */
+        static source_buffer decode_preview(const std::string& path);
+        /** Cambia lo que suena en la vista previa (empieza en pausa, al inicio). */
+        preview_state set_preview(source_buffer audio);
+        preview_state preview_play();
+        preview_state preview_pause();
+        preview_state preview_seek(double seconds);
+        /** Quita el audio de la vista previa. */
+        preview_state preview_stop();
+        /** Cualquier hilo. */
+        preview_state preview_snapshot() const;
 
     private:
         std::unique_ptr<audio::audio_engine> impl_;

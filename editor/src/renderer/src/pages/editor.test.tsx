@@ -7,12 +7,18 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { renderApp } from '../test/render-app'
 
 const choose = (): HTMLElement => screen.getByRole('button', { name: 'Elige un sonido' })
+
+/** "Elige un sonido" → "Abrir desde tu computadora…" (el diálogo del sistema, simulado). */
+async function browse(): Promise<void> {
+  fireEvent.click(choose())
+  fireEvent.click(await screen.findByRole('button', { name: 'Abrir desde tu computadora…' }))
+}
 const position = (): HTMLElement => screen.getByTestId('transport-position')
 
 async function withImportedAudio(): Promise<ReturnType<typeof renderApp>> {
   const result = renderApp({ route: '/proyecto/p1', chosenFiles: ['C:\\Audio\\entrevista.wav'] })
   await waitFor(() => expect(choose()).toBeEnabled())
-  fireEvent.click(choose())
+  await browse()
   await screen.findByRole('group', { name: 'Pista entrevista.wav' })
   return result
 }
@@ -34,14 +40,14 @@ describe('importar audios', () => {
     await waitFor(() => expect(engine.setActiveProject).toHaveBeenCalledWith('p1'))
   })
 
-  it('"Elige un sonido" importa los audios elegidos como pistas nuevas', async () => {
+  it('"Abrir desde tu computadora…" importa los audios elegidos como pistas nuevas', async () => {
     const { engine } = renderApp({
       route: '/proyecto/p1',
       chosenFiles: ['C:\\Audio\\entrevista.wav', 'C:\\Audio\\musica.mp3']
     })
     await waitFor(() => expect(choose()).toBeEnabled())
 
-    fireEvent.click(choose())
+    await browse()
 
     const first = await screen.findByRole('group', { name: 'Pista entrevista.wav' })
     expect(within(first).getByTestId('clip')).toHaveTextContent('entrevista.wav')
@@ -56,7 +62,7 @@ describe('importar audios', () => {
     renderApp({ route: '/proyecto/p1', chosenFiles: [] })
     await waitFor(() => expect(choose()).toBeEnabled())
 
-    fireEvent.click(choose())
+    await browse()
 
     await waitFor(() => expect(choose()).toBeEnabled())
     expect(screen.queryByTestId('clip')).not.toBeInTheDocument()
@@ -82,7 +88,7 @@ describe('importar audios', () => {
     renderApp({ route: '/proyecto/p1', chosenFiles: ['C:\\Docs\\notas.txt'] })
     await waitFor(() => expect(choose()).toBeEnabled())
 
-    fireEvent.click(choose())
+    await browse()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo abrir notas.txt')
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso' }))

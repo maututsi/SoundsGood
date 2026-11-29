@@ -51,6 +51,7 @@ From *"audio-engine/"*:
 | `SOUNDSGOOD_CMAKE` | Path to a `cmake.exe` other than the one bundled with Visual Studio |
 | `SOUNDSGOOD_ADDON` | Addon file that *"tests/addon/"* should load |
 | `SOUNDSGOOD_AUDIO_DEVICE` | Set to `virtual` (when running the app) to use a virtual audio output: playback advances without a sound card and without making sound. The engine falls back to it automatically if no output device can be opened |
+| `SOUNDSGOOD_AUDIO_INPUT` | Set to `simulated` (when running the app) to record a generated 440 Hz tone instead of opening the microphone. The end-to-end tests use it |
 
 | CMake option | Default | Use |
 |---|---|---|

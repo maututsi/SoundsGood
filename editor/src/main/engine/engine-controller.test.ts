@@ -126,3 +126,88 @@ it('edición, undo y redo actualizan la duración y devuelven el estado del moto
   await controller.redo('p1')
   expect(projects.updateDuration).toHaveBeenLastCalledWith('p1', 1)
 })
+
+describe('engine controller: grabación y vista previa', () => {
+  function withRecording(simulatedInput?: boolean): {
+    addon: EngineAddon
+    projects: { folderOf: ReturnType<typeof vi.fn>; updateDuration: ReturnType<typeof vi.fn> }
+    controller: ReturnType<typeof createEngineController>
+  } {
+    const preview = { playing: false, position: 0, length: 0, sampleRate: 48000 }
+    const addon = {
+      openProject: vi.fn(() => state(0, 0)),
+      pause: vi.fn(),
+      startRecording: vi.fn(() => ({
+        deviceName: 'Micrófono',
+        simulated: true,
+        sampleRate: 48000,
+        channels: 1
+      })),
+      stopRecording: vi.fn(() => ({ id: 'toma-1', length: 96000, sampleRate: 48000, channels: 1 })),
+      discardTake: vi.fn(),
+      commitTake: vi.fn(async () => state(144000, 1)),
+      previewFile: vi.fn(async () => ({ ...preview, playing: true, length: 48000 })),
+      previewTake: vi.fn(async () => ({ ...preview, playing: true, length: 96000 })),
+      previewStop: vi.fn(() => preview)
+    } as unknown as EngineAddon
+    const projects = {
+      folderOf: vi.fn(async () => 'C:/Docs/SoundsGood/Demo.sgproj'),
+      updateDuration: vi.fn(async () => undefined)
+    }
+    const controller = createEngineController({
+      addon: () => addon,
+      projects,
+      chooseAudioFiles: vi.fn(async () => []),
+      simulatedInput
+    })
+    return { addon, projects, controller }
+  }
+
+  it('grabar pausa el proyecto y la vista previa, y usa el micrófono real por defecto', () => {
+    const { addon, controller } = withRecording()
+
+    controller.startRecording()
+
+    expect(addon.pause).toHaveBeenCalled()
+    expect(addon.previewStop).toHaveBeenCalled()
+    expect(addon.startRecording).toHaveBeenCalledWith(false)
+  })
+
+  it('con la entrada simulada (pruebas) graba el tono', () => {
+    const { addon, controller } = withRecording(true)
+
+    controller.startRecording()
+    expect(addon.startRecording).toHaveBeenCalledWith(true)
+  })
+
+  it('"Usar" abre el proyecto, agrega la toma y guarda la nueva duración', async () => {
+    const { addon, projects, controller } = withRecording()
+
+    const result = await controller.commitTake('p1', 'toma-1')
+
+    expect(addon.openProject).toHaveBeenCalledWith('p1', 'C:/Docs/SoundsGood/Demo.sgproj')
+    expect(addon.commitTake).toHaveBeenCalledWith('p1', 'toma-1')
+    expect(projects.updateDuration).toHaveBeenCalledWith('p1', 3)
+    expect(result.tracks).toHaveLength(1)
+  })
+
+  it('descartar detiene la vista previa antes de borrar la toma', () => {
+    const { addon, controller } = withRecording()
+
+    controller.discardTake('toma-1')
+
+    expect(vi.mocked(addon.previewStop).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(addon.discardTake).mock.invocationCallOrder[0]
+    )
+    expect(addon.discardTake).toHaveBeenCalledWith('toma-1')
+  })
+
+  it('la vista previa pausa el proyecto para que no suenen los dos', async () => {
+    const { addon, controller } = withRecording()
+
+    expect((await controller.previewFile('C:/sonidos/click.wav')).playing).toBe(true)
+    expect(addon.pause).toHaveBeenCalledTimes(1)
+    expect((await controller.previewTake('toma-1')).length).toBe(96000)
+    expect(addon.pause).toHaveBeenCalledTimes(2)
+  })
+})

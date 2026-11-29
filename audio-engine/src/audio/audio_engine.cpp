@@ -17,17 +17,29 @@ namespace soundsgood::audio
         }
     }
 
-    audio_engine::audio_engine() : output_(core::project_sample_rate) {}
+    audio_engine::audio_engine(juce::File takes_folder)
+        : takes_folder_(takes_folder != juce::File{}
+                            ? takes_folder
+                            : juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                  .getChildFile("SoundsGood")
+                                  .getChildFile("tomas-" + juce::Uuid().toString())),
+          output_(core::project_sample_rate)
+    {
+    }
 
     audio_engine::~audio_engine()
     {
-        // La salida usa el transporte: se detiene antes de que se destruya.
+        // La salida usa el transporte y la vista previa: se detiene antes de que se destruyan.
         output_.stop();
+        input_.stop();
+        recorder_.stop();
+        // Las tomas que no se usaron no se quedan en la carpeta temporal.
+        takes_folder_.deleteRecursively();
     }
 
     output_info audio_engine::start_output(bool force_virtual)
     {
-        return output_.start(transport_, force_virtual);
+        return output_.start(mixer_, force_virtual);
     }
 
     void audio_engine::stop_output()
@@ -180,5 +192,101 @@ namespace soundsgood::audio
             auto it = entry.buffers.find(source_id);
             return it == entry.buffers.end() ? nullptr : it->second;
         }));
+    }
+}
+
+namespace soundsgood::audio
+{
+    input_info audio_engine::start_recording(bool simulated)
+    {
+        if (recorder_.recording())
+            throw engine_error("Ya se está grabando.");
+
+        recording_file_ = takes_folder_.getChildFile("toma-" + juce::String(next_take_) + ".wav");
+        // El recorder necesita la frecuencia y los canales del micrófono, así que
+        // primero se abre la entrada; sus bloques se ignoran hasta que el recorder empieza.
+        const input_info info = input_.start(recorder_, simulated);
+        try
+        {
+            recorder_.start(recording_file_, info.sample_rate, info.channels);
+        }
+        catch (...)
+        {
+            input_.stop();
+            throw;
+        }
+        return info;
+    }
+
+    take audio_engine::stop_recording()
+    {
+        if (!recorder_.recording())
+            throw engine_error("No se está grabando.");
+
+        input_.stop();
+        recorder_.stop();
+
+        take result{"toma-" + std::to_string(next_take_++), recording_file_, recorder_.recorded(),
+                    recorder_.sample_rate(), recorder_.channels()};
+        if (result.length <= 0)
+        {
+            recording_file_.deleteFile();
+            throw engine_error("La grabación quedó vacía. Revisa que el micrófono funcione.");
+        }
+        takes_[result.id] = result;
+        return result;
+    }
+
+    const take& audio_engine::find_take(const std::string& take_id) const
+    {
+        auto it = takes_.find(take_id);
+        if (it == takes_.end())
+            throw engine_error("No se encontró la grabación.");
+        return it->second;
+    }
+
+    void audio_engine::discard_take(const std::string& take_id)
+    {
+        auto it = takes_.find(take_id);
+        if (it == takes_.end())
+            return; // ya se usó o se descartó
+        it->second.file.deleteFile();
+        takes_.erase(it);
+    }
+
+    juce::File audio_engine::claim_take(const std::string& take_id)
+    {
+        const juce::File file = find_take(take_id).file;
+        takes_.erase(take_id);
+        return file;
+    }
+
+    prepared_import audio_engine::prepare_take(const std::string& project_folder, const std::string& take_path)
+    {
+        const juce::File source(juce::String::fromUTF8(take_path.c_str()));
+        if (!source.existsAsFile())
+            throw engine_error("No se encontró el archivo de la grabación.");
+
+        // Primero se decodifica: si falla, la toma no se mueve.
+        decoded_audio audio = decode_file(source, core::project_sample_rate);
+
+        const juce::File audio_folder = juce::File(juce::String::fromUTF8(project_folder.c_str())).getChildFile("audio");
+        if (!audio_folder.createDirectory())
+            throw engine_error("No se pudo crear la carpeta audio del proyecto.");
+
+        const juce::File destination = free_file(audio_folder, juce::String::fromUTF8("Grabación"), ".wav");
+        if (!source.moveFileTo(destination))
+            throw engine_error("No se pudo guardar la grabación en el proyecto.");
+
+        return {destination.getFileName().toStdString(), destination.getFileNameWithoutExtension().toStdString(),
+                std::move(audio)};
+    }
+
+    std::shared_ptr<const juce::AudioBuffer<float>> audio_engine::decode_preview(const std::string& path)
+    {
+        const juce::File file(juce::String::fromUTF8(path.c_str()));
+        if (!file.existsAsFile())
+            throw engine_error("No se encontró el archivo " + file.getFileName().toStdString() + ".");
+        return decode_file(file, core::project_sample_rate).buffer;
     }
 }

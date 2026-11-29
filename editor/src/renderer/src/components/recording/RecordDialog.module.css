@@ -1,0 +1,119 @@
+.recorder {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  margin-top: var(--space-8);
+}
+
+.orbWrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 176px;
+  height: 176px;
+}
+
+.orb {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 160px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--gradient-orb);
+  color: var(--color-ink);
+  transition:
+    filter var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.orb:not(:disabled):hover {
+  filter: saturate(1.4);
+}
+
+.orb:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.orb:disabled {
+  opacity: 0.6;
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.timer {
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.review {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  margin-top: var(--space-6);
+}
+
+.slider {
+  width: 80%;
+  height: 4px;
+  appearance: none;
+  border-radius: var(--radius-full);
+  background: linear-gradient(
+    to right,
+    var(--color-line) 0 var(--progress, 0%),
+    var(--color-ink) var(--progress, 0%) 100%
+  );
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  appearance: none;
+  border-radius: var(--radius-full);
+  background: #c9c7cf;
+}
+
+.slider:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.time {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.use {
+  margin-top: var(--space-6);
+}
+
+.discard {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.discard button {
+  font-size: inherit;
+  color: var(--color-text);
+}
+
+.error {
+  margin-top: var(--space-4);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
