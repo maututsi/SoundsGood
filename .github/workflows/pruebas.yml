@@ -1,11 +1,11 @@
 # Compila el motor y corre todas las pruebas (C++, addon, editor y punta a punta)
-# en cada push y en cada pull request hacia main.
+# en cada push y en cada pull request hacia development o main.
 name: Pruebas
 
 on:
   push:
   pull_request:
-    branches: [main]
+    branches: [development, main]
 
 # Si llega un push nuevo a la misma rama, cancela la corrida anterior.
 concurrency:
