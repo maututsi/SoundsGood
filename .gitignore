@@ -13,3 +13,6 @@ editor/out
 editor/.DS_Store
 editor/.eslintcache
 editor/*.log*
+editor/resources/engine
+editor/test-results
+editor/playwright-report

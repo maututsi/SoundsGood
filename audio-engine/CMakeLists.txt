@@ -5,6 +5,13 @@ project(SoundsGoodEngine VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Los fuentes están en UTF-8 (comentarios, mensajes y nombres de pruebas en español).
+# Sin esto MSVC los lee con la página de códigos de Windows y rompe los acentos.
+add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+
+option(SOUNDSGOOD_BUILD_TESTS "Compilar las pruebas de C++ (Catch2)" ON)
+option(SOUNDSGOOD_BUILD_CLI "Compilar el CLI del motor (fuera de alcance este semestre)" OFF)
+
 if(MINGW)
     message(FATAL_ERROR
         "JUCE no soporta MinGW. Configura el proyecto con MSVC, por ejemplo:\n"
@@ -24,7 +31,7 @@ endif()
 add_subdirectory(external/JUCE)
 
 # Los módulos de JUCE se compilan una sola vez en esta librería estática,
-# que después comparten el ejecutable y el addon de Node.
+# que después comparten el addon de Node y las pruebas.
 add_library(soundsgood-juce STATIC)
 
 target_link_libraries(
@@ -59,31 +66,64 @@ set_target_properties(soundsgood-juce PROPERTIES
 )
 
 # --------------------------------------------------
-# Standalone executable
+# Motor: capa api/ (y después core/ y audio/)
 # --------------------------------------------------
 
-add_executable(soundsgood-engine
-    src/cli/main.cpp
+add_library(soundsgood-audio STATIC
+    src/api/engine_api.cpp
+)
+
+target_include_directories(
+    soundsgood-audio
+    PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 target_link_libraries(
-    soundsgood-engine
-    PRIVATE
+    soundsgood-audio
+    PUBLIC
     soundsgood-juce
 )
+
+target_compile_definitions(
+    soundsgood-audio
+    PRIVATE
+    SOUNDSGOOD_VERSION="${PROJECT_VERSION}"
+)
+
+set_target_properties(soundsgood-audio PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+)
+
+# --------------------------------------------------
+# CLI (desactivado por defecto)
+# --------------------------------------------------
+
+if(SOUNDSGOOD_BUILD_CLI)
+    add_executable(soundsgood-engine
+        src/cli/main.cpp
+    )
+
+    target_link_libraries(
+        soundsgood-engine
+        PRIVATE
+        soundsgood-juce
+    )
+endif()
 
 # --------------------------------------------------
 # Node.js native addon
 # --------------------------------------------------
 
 add_library(soundsgood-addon MODULE
-    src/addon.cpp
+    src/addon/addon.cpp
+    lib/win_delay_load_hook.cpp
 )
 
 target_link_libraries(
     soundsgood-addon
     PRIVATE
-    soundsgood-juce
+    soundsgood-audio
 )
 
 target_include_directories(
@@ -111,9 +151,58 @@ target_link_libraries(
     soundsgood-addon
     PRIVATE
     ${NODE_NAPI_LIB}
+    delayimp
+)
+
+# node-napi.lib apunta a "node.exe", pero en Electron el proceso se llama distinto.
+# Se pospone la carga para que lib/win_delay_load_hook.cpp la redirija al
+# ejecutable actual (node.exe o electron.exe).
+target_link_options(
+    soundsgood-addon
+    PRIVATE
+    /DELAYLOAD:node.exe
 )
 
 set_target_properties(soundsgood-addon PROPERTIES
     PREFIX ""
     SUFFIX ".node"
 )
+
+# --------------------------------------------------
+# Pruebas de C++ (Catch2 + CTest)
+# --------------------------------------------------
+
+if(SOUNDSGOOD_BUILD_TESTS)
+    if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/external/Catch2/CMakeLists.txt)
+        message(FATAL_ERROR
+            "No se encontró Catch2. Descarga el submódulo con:
+"
+            "  git submodule update --init --recursive")
+    endif()
+
+    enable_testing()
+
+    add_subdirectory(external/Catch2)
+    list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/external/Catch2/extras)
+    include(Catch)
+
+    add_executable(soundsgood-tests
+        tests/cpp/engine_api_tests.cpp
+        tests/cpp/utf8.manifest
+    )
+
+    target_link_libraries(
+        soundsgood-tests
+        PRIVATE
+        soundsgood-audio
+        Catch2::Catch2WithMain
+    )
+
+    target_compile_definitions(
+        soundsgood-tests
+        PRIVATE
+        SOUNDSGOOD_EXPECTED_VERSION="${PROJECT_VERSION}"
+    )
+
+    catch_discover_tests(soundsgood-tests)
+endif()

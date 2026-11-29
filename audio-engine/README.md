@@ -1,32 +1,57 @@
-# How to build and run
+# How to build and test
 
-The audio engine is built on top of [JUCE](https://juce.com/) (v9.0.3), which is included as a git submodule in *"audio-engine/external/JUCE/"*.
+The audio engine is built on top of [JUCE](https://juce.com/) (v9.0.3) and tested with [Catch2](https://github.com/catchorg/Catch2) (v3.16.1). Both are included as git submodules in *"audio-engine/external/"*. The engine is compiled as a Node-API addon (*"soundsgood-addon.node"*) that the Electron app in *"editor/"* loads.
+
+See [*"docs/arquitectura-motor.md"*](../docs/arquitectura-motor.md) for the architecture and [*"docs/plan.md"*](../docs/plan.md) for the development plan.
 
 ### *1. Install the requirements*
 
-- **CMake 3.22 or newer.** Download it from the official [download website](https://cmake.org/download/). Install and make sure to agree to add CMake to `PATH` environment variable. To use the Visual Studio 2026 generator, CMake 4.2 or newer is required.
-- **Visual Studio (2022 or 2026) with the *"Desktop development with C++"* workload.** JUCE does **not** support MinGW, so the project must be compiled with MSVC.
+- **Visual Studio (2022 or 2026) with the *"Desktop development with C++"* workload.** JUCE does **not** support MinGW, so the project must be compiled with MSVC. The build scripts use the CMake that ships with Visual Studio, so a separate CMake install is not needed.
+- **Node.js 22 or newer.**
 
-### *2. Download JUCE*
+### *2. Download the dependencies*
 
-If you cloned the repository without its submodules, run the following from the project root directory (*"SoundsGood/"*):
+From the project root directory (*"SoundsGood/"*):
 
-`git submodule update --init --recursive`
+```
+git submodule update --init --recursive
+npm install
+cd editor && npm install
+```
 
-When cloning from scratch, you can use `git clone --recurse-submodules` instead.
+When cloning from scratch, you can use `git clone --recurse-submodules` instead of the first command. The root `npm install` downloads `node-addon-api`, and the one in *"editor/"* downloads Electron, which the addon tests use.
 
-### *3. Setup the CMake project*
+### *3. Build the addon*
 
-Run `cmake -S audio-engine -B audio-engine/build -G "Visual Studio 18 2026"` in your terminal (while on the project root directory) to set the *"audio-engine/"* folder as the source and *"audio-engine/build/"* as the output directory (where the generated files will be placed). Use `-G "Visual Studio 17 2022"` if you have Visual Studio 2022 instead.
+From *"audio-engine/"*:
 
-If there is an old *"audio-engine/build/"* folder generated with MinGW, delete it first, since CMake can't change the compiler of an existing build folder.
+`npm run build`
 
-### *4. Build the project*
+This configures *"audio-engine/build/"* with the right Visual Studio generator (only the first time) and compiles the addon to *"build/Release/soundsgood-addon.node"*. The first build takes a few minutes because JUCE's modules have to be compiled.
 
-Run `cmake --build audio-engine/build --config Release` to build. The first build takes a few minutes because JUCE's modules have to be compiled.
+If there is an old *"audio-engine/build/"* folder generated with MinGW, the script will ask you to delete it, since CMake can't change the compiler of an existing build folder.
 
-In case there already were generated files in the output folder, they will be replaced by the new ones, so you don't have to worry about deleting the old ones.
+To use the engine in the app, run `npm run build:engine` from *"editor/"* instead: it does the same build and copies the addon to *"editor/resources/engine/"*.
 
-### *5. Run the project*
+### *4. Run the tests*
 
-Use either the terminal or the executable file to run the built application. It should be located at *"audio-engine/build/Release/soundsgood-engine.exe"*, unless the `CMakeLists.txt` file was modified. For example, `soundsgood-engine.exe init` initializes the default audio output device.
+From *"audio-engine/"*:
+
+| Command | What it does |
+|---|---|
+| `npm test` | Runs all the engine tests |
+| `npm run test:cpp` | Builds `soundsgood-tests` and runs the C++ tests (*"tests/cpp/"*) with CTest |
+| `npm run test:addon` | Builds the addon and checks from JavaScript (*"tests/addon/"*) that it loads both in Node and inside `electron.exe` |
+
+### *Options*
+
+| Environment variable | Use |
+|---|---|
+| `SOUNDSGOOD_ENGINE_BUILD_DIR` | Build folder to use instead of *"audio-engine/build/"* |
+| `SOUNDSGOOD_CMAKE` | Path to a `cmake.exe` other than the one bundled with Visual Studio |
+| `SOUNDSGOOD_ADDON` | Addon file that *"tests/addon/"* should load |
+
+| CMake option | Default | Use |
+|---|---|---|
+| `SOUNDSGOOD_BUILD_TESTS` | `ON` | Builds `soundsgood-tests` |
+| `SOUNDSGOOD_BUILD_CLI` | `OFF` | Builds the command line tool (*"src/cli/"*), which is out of scope this semester |

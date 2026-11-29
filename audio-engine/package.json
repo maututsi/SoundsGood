@@ -1,4 +1,10 @@
 {
+  "scripts": {
+    "build": "node scripts/cmake.mjs build soundsgood-addon",
+    "test": "npm run test:cpp && npm run test:addon",
+    "test:cpp": "node scripts/cmake.mjs build soundsgood-tests && node scripts/cmake.mjs ctest",
+    "test:addon": "npm run build && node --test \"tests/addon/**/*.test.mjs\""
+  },
   "dependencies": {
     "node-addon-api": "^8.9.2"
   }
