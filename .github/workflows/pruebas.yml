@@ -1,0 +1,73 @@
+# Compila el motor y corre todas las pruebas (C++, addon, editor y punta a punta)
+# en cada push y en cada pull request hacia main.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+# Si llega un push nuevo a la misma rama, cancela la corrida anterior.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Descargar el código y los submódulos (JUCE, Catch2)
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            editor/package-lock.json
+
+      - name: Dependencias de la raíz (node-addon-api)
+        run: npm ci
+
+      - name: Dependencias del editor
+        working-directory: editor
+        run: npm ci
+
+      - name: Pruebas de C++ del motor
+        working-directory: audio-engine
+        run: npm run test:cpp
+
+      - name: Pruebas del addon (Node y electron.exe)
+        working-directory: audio-engine
+        run: npm run test:addon
+
+      - name: Typecheck del editor
+        working-directory: editor
+        run: npm run typecheck
+
+      - name: Lint del editor
+        working-directory: editor
+        run: npm run lint
+
+      - name: Pruebas unitarias del editor
+        working-directory: editor
+        run: npm test
+
+      - name: Pruebas de punta a punta
+        working-directory: editor
+        run: npm run test:e2e
+
+      - name: Guardar trazas de Playwright si algo falló
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-trazas
+          path: editor/test-results/
+          if-no-files-found: ignore
