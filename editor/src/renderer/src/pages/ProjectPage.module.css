@@ -1,0 +1,25 @@
+.editor {
+  padding: var(--space-6) var(--space-10) var(--space-8);
+}
+
+.record {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.recordHint {
+  color: var(--color-text-secondary);
+}
+
+.recordDot {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--color-record);
+}
+
+.missing {
+  color: var(--color-text-secondary);
+}

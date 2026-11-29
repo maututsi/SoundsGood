@@ -1,0 +1,39 @@
+.app {
+  position: relative;
+  height: 100%;
+}
+
+/* La ventana no tiene marco: esta franja sirve para arrastrarla y deja libre
+   la esquina derecha para los botones de Windows (titleBarOverlay). */
+.titlebar {
+  position: fixed;
+  top: 0;
+  right: 150px;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--layout-titlebar);
+  padding: 0 var(--space-6) 0 calc(var(--layout-sidebar-left) + var(--layout-sidebar-width));
+  -webkit-app-region: drag;
+}
+
+.content {
+  height: 100%;
+  overflow-y: auto;
+  padding: 62px 48px 40px
+    calc(var(--layout-sidebar-left) + var(--layout-sidebar-width) + var(--layout-content-gap));
+}
+
+.engineError {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  user-select: text;
+}

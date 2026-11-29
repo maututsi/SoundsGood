@@ -1,34 +1,64 @@
-import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { HashRouter, Navigate, Route, Routes } from 'react-router'
 
-import type { EngineStatus } from '../../shared/engine'
+import { AppLayout } from './components/layout/AppLayout'
+import { AppDataProvider } from './data/AppDataContext'
+import { EngineStatusProvider } from './data/EngineStatusContext'
+import { MOCK_OPEN_PROJECT_IDS } from './data/mock-data'
+import { OpenProjectsProvider } from './data/OpenProjectsContext'
+import type { AppData } from './data/types'
+import { HomePage } from './pages/HomePage'
+import { ProjectPage } from './pages/ProjectPage'
+import { ProjectsPage } from './pages/ProjectsPage'
+import { SettingsPage } from './pages/SettingsPage'
+import { SoundsPage } from './pages/SoundsPage'
+import { TrashPage } from './pages/TrashPage'
 
-// Pantalla provisional de la etapa 0: confirma que el motor de C++ responde.
-// La interfaz de los mockups llega en la etapa 1.
-function App(): React.JSX.Element {
-  const [status, setStatus] = useState<EngineStatus | null>(null)
-
-  useEffect(() => {
-    window.engine
-      .getStatus()
-      .then(setStatus)
-      .catch((error: unknown) => setStatus({ available: false, error: String(error) }))
-  }, [])
-
+export function AppRoutes(): React.JSX.Element {
   return (
-    <main className="app">
-      <h1>Sounds Good</h1>
-      {status === null && <p>Cargando el motor de audio…</p>}
-      {status?.available === true && (
-        <p data-testid="engine-status">
-          Motor de audio {status.version.engine} · {status.version.juce}
-        </p>
-      )}
-      {status?.available === false && (
-        <p role="alert" className="error">
-          {status.error}
-        </p>
-      )}
-    </main>
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route index element={<HomePage />} />
+        <Route path="proyectos" element={<ProjectsPage />} />
+        <Route path="sonidos" element={<SoundsPage />} />
+        <Route path="papelera" element={<TrashPage />} />
+        <Route path="cuenta" element={<SettingsPage />} />
+        <Route path="proyecto/:projectId" element={<ProjectPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  )
+}
+
+/** Estado compartido de la app. Las pruebas lo usan con datos propios. */
+export function AppProviders({
+  initialData,
+  initialOpenProjectIds,
+  children
+}: {
+  initialData?: AppData
+  initialOpenProjectIds?: string[]
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <EngineStatusProvider>
+      <AppDataProvider initialData={initialData}>
+        <OpenProjectsProvider initialProjectIds={initialOpenProjectIds}>
+          {children}
+        </OpenProjectsProvider>
+      </AppDataProvider>
+    </EngineStatusProvider>
+  )
+}
+
+function App(): React.JSX.Element {
+  // HashRouter funciona al cargar la app desde file:// en producción.
+  return (
+    <HashRouter>
+      <AppProviders initialOpenProjectIds={MOCK_OPEN_PROJECT_IDS}>
+        <AppRoutes />
+      </AppProviders>
+    </HashRouter>
   )
 }
 

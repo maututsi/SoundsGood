@@ -1,0 +1,34 @@
+.toggle {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-full);
+  background: var(--color-track);
+  transition: background-color var(--transition-fast);
+}
+
+.on {
+  background: var(--color-ink);
+}
+
+.toggle:disabled {
+  opacity: 0.4;
+}
+
+.knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--color-white);
+  transition: transform var(--transition-fast);
+}
+
+.on .knob {
+  transform: translateX(22px);
+}

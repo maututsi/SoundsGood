@@ -28,5 +28,12 @@ export default defineConfig(
       ...eslintPluginReactRefresh.configs.vite.rules
     }
   },
+  {
+    // Las pruebas y sus helpers no pasan por Fast Refresh.
+    files: ['**/*.test.{ts,tsx}', 'src/renderer/src/test/**'],
+    rules: {
+      'react-refresh/only-export-components': 'off'
+    }
+  },
   eslintConfigPrettier
 )

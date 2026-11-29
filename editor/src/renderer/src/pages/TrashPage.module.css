@@ -1,0 +1,77 @@
+.card {
+  margin-top: var(--space-10);
+  padding: var(--space-5) var(--space-5) var(--space-6);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: 0 10px var(--space-3);
+  white-space: nowrap;
+  font-weight: 400;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.table th:nth-child(2),
+.table th:nth-child(3),
+.table td:nth-child(2),
+.table td:nth-child(3) {
+  text-align: center;
+}
+
+.table td {
+  padding: var(--space-3) 10px;
+}
+
+.table td:nth-child(2),
+.table td:nth-child(3) {
+  white-space: nowrap;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.meta,
+.muted {
+  color: var(--color-text-secondary);
+}
+
+.urgent {
+  color: var(--color-danger-strong);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-5);
+  white-space: nowrap;
+}
+
+/* En ventanas angostas "Eliminar para siempre" baja debajo de "Restaurar". */
+@media (max-width: 1239px) {
+  .actions {
+    flex-wrap: wrap;
+  }
+}
+
+.empty {
+  padding: var(--space-8);
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: auto;
+  padding-top: var(--space-8);
+}

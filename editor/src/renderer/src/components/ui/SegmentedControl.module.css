@@ -1,0 +1,67 @@
+.group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 1px solid transparent;
+  background: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.icon {
+  display: inline-flex;
+}
+
+/* pills */
+.pills {
+  gap: var(--space-3);
+}
+
+.pills .option {
+  height: 36px;
+  min-width: 110px;
+  padding: 0 var(--space-5);
+  border-color: var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-glass-strong);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.pills .option:hover:not(.selected) {
+  background: var(--color-white);
+}
+
+.pills .selected {
+  border-color: var(--color-ink-soft);
+  background: var(--color-ink-soft);
+  color: var(--color-on-ink);
+}
+
+/* inset */
+.inset {
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--color-track);
+}
+
+.inset .option {
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: 9px;
+  font-size: var(--text-md);
+}
+
+.inset .selected {
+  background: var(--color-white);
+  box-shadow: 0 1px 3px rgba(23, 21, 31, 0.12);
+}

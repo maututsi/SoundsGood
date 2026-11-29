@@ -7,8 +7,17 @@ import { registerEngine } from './engine'
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    // Tamaño del frame de los mockups de Figma.
+    width: 1280,
+    height: 832,
+    minWidth: 1100,
+    minHeight: 720,
+    title: 'Sounds Good',
+    backgroundColor: '#f5f4f8',
+    // Sin barra de título: el fondo llega hasta arriba y los botones de la
+    // ventana se dibujan encima (la franja superior de la app es arrastrable).
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#17151f', height: 40 },
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),

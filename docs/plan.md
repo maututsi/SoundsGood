@@ -47,12 +47,12 @@ Archivos de audio de prueba: `test-fixtures/` en la raíz, con audios cortos y d
 
 | # | Paso | Prueba |
 |---|---|---|
-| 1.1 | Tokens de diseño en CSS: colores, degradados del fondo, bordes iridiscentes, radios, sombras y tipografías (Space Grotesk e Inter, incluidas en la app para que funcione sin internet) | — (visual) |
-| 1.2 | Componentes base: `Button`, `IconButton`, `Card` (vidrio con borde degradado), `SearchInput`, `SegmentedControl`, `Toggle`, `Select`, `Modal` con fondo desenfocado | Vitest: estados (activo, deshabilitado, foco) y eventos |
-| 1.3 | Layout: `Sidebar` (Inicio, Proyectos, Sonidos, Papelera, usuario) + barra de pestañas de proyectos + área de contenido | Vitest: resalta la sección activa; abrir y cerrar pestañas |
-| 1.4 | Enrutamiento entre páginas (React Router con hash, que funciona con `file://`) | Playwright: navegar por todas las secciones del sidebar |
-| 1.5 | Páginas con datos de ejemplo: Inicio, Mis proyectos, Sonidos, Papelera y Cuenta y configuración (pestaña General) | Vitest: cada página muestra el estado vacío y el estado con datos |
-| 1.6 | Ventana: tamaño mínimo y barra de título acorde al diseño | — |
+| 1.1 | ✅ Tokens de diseño (`styles/tokens.css`) con medidas y colores tomados de los PNG de los mockups: fondo con manchas de color, borde iridiscente (`.iridescent`), radios, sombras y tipografías (Space Grotesk e Inter como paquetes de npm, funcionan sin internet). Por debajo de 1240 px el menú lateral se angosta | ✅ Revisión visual con capturas a 1280 y 1100 px contra los mockups |
+| 1.2 | ✅ `components/ui/`: `Button`, `IconButton`, `Card`, `SearchInput`, `SegmentedControl` (radio group con flechas), `Toggle`, `Select`, `Modal` (fondo desenfocado, Escape, clic fuera, regresa el foco), `Waveform` y `DropZone` | ✅ `controls.test.tsx`, `Modal.test.tsx`, `Waveform.test.tsx` |
+| 1.3 | ✅ `components/layout/`: `Sidebar`, `ProjectTabs` (cada pestaña conserva su color; al cerrar la activa pasa a la vecina) y `AppLayout` | ✅ `App.test.tsx` |
+| 1.4 | ✅ React Router con `HashRouter`; rutas `/`, `/proyectos`, `/sonidos`, `/papelera`, `/cuenta` y `/proyecto/:projectId` | ✅ Playwright: recorre todo el menú lateral |
+| 1.5 | ✅ Inicio, Mis proyectos (búsqueda, filtros, favoritos), Sonidos (biblioteca y tus audios, paginados), Papelera (restaurar, eliminar, vaciar con confirmación), Cuenta y configuración y la página vacía del proyecto. Los datos de ejemplo viven en `data/AppDataContext.tsx` con acciones en memoria que la etapa 2 reemplaza | ✅ `pages.test.tsx` (estados vacíos y con datos) y `format.test.ts` |
+| 1.6 | ✅ Ventana de 1280 × 832 (mínimo 1100 × 720) sin barra de título: la franja superior se puede arrastrar y los botones de Windows van encima | ✅ Lo cubre Playwright (la app abre) |
 
 **Terminada cuando:** se puede recorrer toda la app como en Figma, aunque nada sea real todavía.
 
@@ -213,7 +213,7 @@ Esta etapa no depende del motor: **puede avanzar en paralelo** desde que termine
 | # | Tema | Estado |
 |---|---|---|
 | D1 | Stack del backend: Node + TypeScript (Fastify), PostgreSQL y MinIO (almacenamiento compatible con S3), todo en `docker-compose`. Usar TypeScript permite compartir tipos con el editor | ✅ Decidido |
-| D2 | Tipografías: Space Grotesk (títulos) e Inter (texto). Faltan los valores exactos de colores, radios y tamaños | ✅ Fuentes confirmadas; valores por sacar de Figma |
+| D2 | Tipografías: Space Grotesk (títulos) e Inter (texto). Colores, medidas y tamaños se sacaron de los PNG de los mockups (`styles/tokens.css`) | ✅ Decidido; ajustar si Figma tiene valores distintos |
 | D3 | Velocidad sin cambiar el tono con SoundTouch (LGPL, enlazada como DLL), procesando el clip en segundo plano cuando cambia la velocidad | ✅ Decidido |
 | D4 | Lista de efectos y si se aplican por clip o por pista | Al llegar a la etapa 7 |
 | D5 | Pantallas sin diseño: paneles de herramientas, inicio de sesión, tema oscuro, menú "…" de las tarjetas, filtro, pestañas Audio y micrófono / Mi cuenta / Atajos | Diseñar antes de su etapa |

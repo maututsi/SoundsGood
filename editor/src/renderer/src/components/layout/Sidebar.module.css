@@ -1,0 +1,110 @@
+.sidebar {
+  position: fixed;
+  top: var(--layout-top);
+  bottom: 40px;
+  left: var(--layout-sidebar-left);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: var(--layout-sidebar-width);
+  padding: 22px 20px 20px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-glass);
+  backdrop-filter: blur(var(--glass-blur));
+  box-shadow: var(--shadow-card);
+}
+
+.heading {
+  margin-bottom: 18px;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  text-decoration: none;
+  transition: background-color var(--transition-fast);
+}
+
+.link:hover:not(.active) {
+  background: rgba(23, 21, 31, 0.05);
+}
+
+.link.active,
+.user.active {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background-color var(--transition-fast);
+}
+
+.user:hover:not(.active) {
+  background: rgba(23, 21, 31, 0.05);
+}
+
+.avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--gradient-orb);
+  color: var(--color-text);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-weight: 700;
+}
+
+.userText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.userName,
+.userHint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.userName {
+  font-size: var(--text-lg);
+}
+
+.userHint {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.active .userHint {
+  color: rgba(255, 255, 255, 0.8);
+}
