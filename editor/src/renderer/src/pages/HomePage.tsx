@@ -25,12 +25,17 @@ export function HomePage({ now = new Date() }: { now?: Date }): React.JSX.Elemen
     navigate(projectPath(projectId))
   }
 
+  async function create(): Promise<void> {
+    const id = await createProject()
+    if (id) open(id)
+  }
+
   return (
     <>
       <PageHeader eyebrow={formatLongDate(now)} title="¿Qué quieres crear hoy?" />
 
       <Card tinted padding="none" className={styles.hero}>
-        <button type="button" className={styles.heroButton} onClick={() => open(createProject())}>
+        <button type="button" className={styles.heroButton} onClick={create}>
           <span className={styles.plus} aria-hidden="true">
             <Plus size={26} strokeWidth={1.75} />
           </span>

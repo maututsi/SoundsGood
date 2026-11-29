@@ -6,7 +6,8 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Modal } from '../components/ui/Modal'
 import { useAppData } from '../data/app-data'
-import { daysUntilPurge, formatDeletedDate, formatDuration } from '../lib/format'
+import { daysUntilPurge } from '../../../shared/projects'
+import { formatDeletedDate, formatDuration } from '../lib/format'
 import styles from './TrashPage.module.css'
 
 /** A partir de cuántos días restantes se marca en rojo. */

@@ -47,7 +47,7 @@ function Row({
 }
 
 function GeneralSettings(): React.JSX.Element {
-  const { settings, updateSettings } = useAppData()
+  const { settings, saveFolderLabel, updateSettings, chooseSaveFolder } = useAppData()
 
   return (
     <>
@@ -68,8 +68,10 @@ function GeneralSettings(): React.JSX.Element {
           onChange={(appearance) => updateSettings({ appearance })}
         />
       </Row>
-      <Row title="Carpeta de guardado" description={settings.saveFolder}>
-        <Button size="sm">Cambiar</Button>
+      <Row title="Carpeta de guardado" description={saveFolderLabel}>
+        <Button size="sm" onClick={() => void chooseSaveFolder()}>
+          Cambiar
+        </Button>
       </Row>
       <Row
         title="Guardar los proyectos automáticamente"

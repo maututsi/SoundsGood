@@ -100,12 +100,12 @@ describe('pestañas de proyectos', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Sonidos' })).toBeInTheDocument()
   })
 
-  it('el botón + crea un proyecto y lo abre en una pestaña nueva', () => {
+  it('el botón + crea un proyecto y lo abre en una pestaña nueva', async () => {
     renderApp()
 
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo proyecto' }))
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Proyecto sin título' })
+      await screen.findByRole('heading', { level: 1, name: 'Proyecto sin título' })
     ).toBeInTheDocument()
     expect(within(tabs()).getByRole('tab', { name: 'Proyecto sin título' })).toHaveAttribute(
       'aria-selected',

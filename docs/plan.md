@@ -19,6 +19,8 @@ Plan por etapas para llegar a la app de los mockups (`mockups/`). La arquitectur
 | App completa (E2E) | Playwright (modo Electron) | Flujos de punta a punta: navegar, importar, grabar, exportar | `npm run test:e2e` en `editor/` |
 | Backend | Vitest + Supertest | Endpoints contra una BD real levantada con Docker | `npm test` en `backend/` |
 
+Las pruebas de punta a punta usan carpetas temporales (`SOUNDSGOOD_USER_DATA` y `SOUNDSGOOD_DOCUMENTS`), así que nunca tocan los proyectos reales.
+
 Archivos de audio de prueba: `test-fixtures/` en la raíz, con audios cortos y de licencia libre (o generados) en cada formato soportado.
 
 ---
@@ -69,12 +71,12 @@ Cada proyecto es una carpeta `Nombre.sgproj/` dentro de la carpeta de guardado (
 
 | # | Paso | Prueba |
 |---|---|---|
-| 2.1 | Tipos compartidos (`ProjectMeta`, etc.) entre el proceso principal y el renderer | `typecheck` |
-| 2.2 | `projects-service.ts`: crear, listar, renombrar y marcar favorito | Vitest con carpeta temporal |
-| 2.3 | Papelera: mover a `.trash/` con fecha, restaurar, borrar para siempre, vaciar, y purgar lo que tenga más de 30 días al arrancar | Vitest con fechas simuladas (días restantes, purga) |
-| 2.4 | `settings-service.ts`: carpeta de guardado, autoguardado y consejos al pasar el cursor | Vitest: valores por defecto y persistencia |
-| 2.5 | Conectar las páginas Inicio (recientes), Mis proyectos (buscar, Todos/Favoritos) y Papelera a los servicios | Playwright: crear proyecto → aparece en Inicio → papelera → restaurar |
-| 2.6 | "Empezar un proyecto" y "+" en las pestañas crean un proyecto y lo abren en una pestaña | Playwright |
+| 2.1 | ✅ `src/shared/projects.ts`: `ProjectMeta`, `TrashEntry`, `Settings`, canales de IPC y `daysUntilPurge` (la misma regla para la pantalla y la purga) | ✅ `typecheck` y `shared/projects.test.ts` |
+| 2.2 | ✅ `src/main/projects/`: crear, listar, renombrar (la carpeta sigue al nombre, con nombres válidos en Windows y sin pisar otras) y favoritos. `meta.json` se escribe de forma atómica | ✅ `projects-service.test.ts` y `names.test.ts` con carpetas temporales |
+| 2.3 | ✅ Mover a `.trash/` con fecha, restaurar, borrar para siempre, vaciar y purgar al arrancar lo que cumplió 30 días | ✅ `projects-service.test.ts` con reloj simulado |
+| 2.4 | ✅ `src/main/settings/`: `settings.json` en la carpeta de datos de la app (valores inválidos se ignoran); "Cambiar" abre el diálogo nativo para elegir carpeta | ✅ `settings-service.test.ts` |
+| 2.5 | ✅ El renderer usa un `DataBackend` (IPC en la app, memoria en las pruebas). Los cambios se ven al instante y, si guardar falla, se avisa y se vuelve a leer el disco. Mis proyectos tiene el menú "…" con Renombrar y Mover a la papelera | ✅ Playwright: crear → Inicio → papelera → restaurar, y que los cambios sigan al reabrir la app. Vitest: `persistence.test.tsx`, `data.test.tsx`, `Menu.test.tsx` |
+| 2.6 | ✅ "Empezar un proyecto" y "+" crean el proyecto en disco y lo abren en una pestaña | ✅ Playwright |
 
 ---
 
@@ -216,6 +218,6 @@ Esta etapa no depende del motor: **puede avanzar en paralelo** desde que termine
 | D2 | Tipografías: Space Grotesk (títulos) e Inter (texto). Colores, medidas y tamaños se sacaron de los PNG de los mockups (`styles/tokens.css`) | ✅ Decidido; ajustar si Figma tiene valores distintos |
 | D3 | Velocidad sin cambiar el tono con SoundTouch (LGPL, enlazada como DLL), procesando el clip en segundo plano cuando cambia la velocidad | ✅ Decidido |
 | D4 | Lista de efectos y si se aplican por clip o por pista | Al llegar a la etapa 7 |
-| D5 | Pantallas sin diseño: paneles de herramientas, inicio de sesión, tema oscuro, menú "…" de las tarjetas, filtro, pestañas Audio y micrófono / Mi cuenta / Atajos | Diseñar antes de su etapa |
+| D5 | Pantallas sin diseño: paneles de herramientas, inicio de sesión, tema oscuro, filtro, pestañas Audio y micrófono / Mi cuenta / Atajos. (El menú "…" y el diálogo de renombrar ya se hicieron con el estilo de la app en la etapa 2) | Diseñar antes de su etapa |
 | D6 | Idiomas que se soportan además de español | Por decidir |
 | D7 | Licencia del proyecto: JUCE 9 es AGPLv3 o comercial. Si se distribuye la app con la licencia AGPL, el código de Sounds Good tiene que publicarse bajo AGPLv3 | Tenerlo en cuenta si la app se distribuye |

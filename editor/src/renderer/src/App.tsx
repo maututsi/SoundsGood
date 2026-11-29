@@ -3,8 +3,8 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router'
 
 import { AppLayout } from './components/layout/AppLayout'
 import { AppDataProvider } from './data/AppDataContext'
+import { createIpcBackend, type DataBackend } from './data/backend'
 import { EngineStatusProvider } from './data/EngineStatusContext'
-import { MOCK_OPEN_PROJECT_IDS } from './data/mock-data'
 import { OpenProjectsProvider } from './data/OpenProjectsContext'
 import type { AppData } from './data/types'
 import { HomePage } from './pages/HomePage'
@@ -32,17 +32,19 @@ export function AppRoutes(): React.JSX.Element {
 
 /** Estado compartido de la app. Las pruebas lo usan con datos propios. */
 export function AppProviders({
+  backend,
   initialData,
   initialOpenProjectIds,
   children
 }: {
+  backend: DataBackend
   initialData?: AppData
   initialOpenProjectIds?: string[]
   children: ReactNode
 }): React.JSX.Element {
   return (
     <EngineStatusProvider>
-      <AppDataProvider initialData={initialData}>
+      <AppDataProvider backend={backend} initialData={initialData}>
         <OpenProjectsProvider initialProjectIds={initialOpenProjectIds}>
           {children}
         </OpenProjectsProvider>
@@ -51,11 +53,14 @@ export function AppProviders({
   )
 }
 
+// Proyectos, papelera y configuración se leen del disco a través del proceso principal.
+const backend = createIpcBackend()
+
 function App(): React.JSX.Element {
   // HashRouter funciona al cargar la app desde file:// en producción.
   return (
     <HashRouter>
-      <AppProviders initialOpenProjectIds={MOCK_OPEN_PROJECT_IDS}>
+      <AppProviders backend={backend}>
         <AppRoutes />
       </AppProviders>
     </HashRouter>

@@ -25,11 +25,13 @@ describe('Inicio', () => {
     ).toBeInTheDocument()
   })
 
-  it('"Empezar un proyecto" crea uno y lo abre', () => {
+  it('"Empezar un proyecto" crea uno y lo abre', async () => {
     renderApp()
 
     fireEvent.click(screen.getByRole('button', { name: /Empezar un proyecto/ }))
-    expect(heading('Proyecto sin título')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Proyecto sin título' })
+    ).toBeInTheDocument()
   })
 
   it('un proyecto reciente se abre al hacer clic', () => {
@@ -183,7 +185,7 @@ describe('Papelera', () => {
     expect(rows()[3]).toHaveTextContent('5 días')
   })
 
-  it('restaurar un proyecto lo quita de la papelera y vuelve a Mis proyectos', () => {
+  it('restaurar un proyecto lo quita de la papelera y vuelve a Mis proyectos', async () => {
     renderApp({ route: '/papelera' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Restaurar Prueba de voz (borrador)' }))
@@ -191,7 +193,7 @@ describe('Papelera', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'Proyectos' }))
     expect(
-      screen.getByRole('button', { name: 'Abrir Prueba de voz (borrador)' })
+      await screen.findByRole('button', { name: 'Abrir Prueba de voz (borrador)' })
     ).toBeInTheDocument()
   })
 

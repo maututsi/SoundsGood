@@ -19,45 +19,50 @@ export function ProjectTabs(): React.JSX.Element {
     if (projectId === activeId) navigate(neighbor ? projectPath(neighbor) : '/')
   }
 
-  function handleCreate(): void {
-    const id = createProject()
+  async function handleCreate(): Promise<void> {
+    const id = await createProject()
+    if (!id) return
     openProject(id)
     navigate(projectPath(id))
   }
 
   return (
-    <div className={styles.bar} role="tablist" aria-label="Proyectos abiertos">
-      {tabs.map(({ projectId, color }) => {
-        const project = projects.find((item) => item.id === projectId)
-        if (!project) return null
-        const active = projectId === activeId
-        return (
-          <div
-            key={projectId}
-            className={[styles.tab, active && styles.active].filter(Boolean).join(' ')}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={styles.select}
-              onClick={() => navigate(projectPath(projectId))}
+    <div className={styles.bar}>
+      <div className={styles.list} role="tablist" aria-label="Proyectos abiertos">
+        {tabs.map(({ projectId, color }) => {
+          const project = projects.find((item) => item.id === projectId)
+          if (!project) return null
+          const active = projectId === activeId
+          return (
+            <div
+              key={projectId}
+              className={[styles.tab, active && styles.active].filter(Boolean).join(' ')}
             >
-              <span className={styles.dot} data-color={color} aria-hidden="true" />
-              {project.name}
-            </button>
-            <button
-              type="button"
-              className={styles.close}
-              aria-label={`Cerrar ${project.name}`}
-              title={`Cerrar ${project.name}`}
-              onClick={() => handleClose(projectId)}
-            >
-              <X size={16} strokeWidth={2.5} aria-hidden="true" />
-            </button>
-          </div>
-        )
-      })}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={styles.select}
+                onClick={() => navigate(projectPath(projectId))}
+              >
+                <span className={styles.dot} data-color={color} aria-hidden="true" />
+                <span className={styles.name} title={project.name}>
+                  {project.name}
+                </span>
+              </button>
+              <button
+                type="button"
+                className={styles.close}
+                aria-label={`Cerrar ${project.name}`}
+                title={`Cerrar ${project.name}`}
+                onClick={() => handleClose(projectId)}
+              >
+                <X size={16} strokeWidth={2.5} aria-hidden="true" />
+              </button>
+            </div>
+          )
+        })}
+      </div>
       <button
         type="button"
         className={styles.add}

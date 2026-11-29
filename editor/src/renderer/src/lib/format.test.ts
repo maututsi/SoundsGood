@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import {
   capitalize,
-  daysUntilPurge,
   formatDeletedDate,
   formatDuration,
   formatLongDate,
@@ -63,18 +62,6 @@ describe('formatDeletedDate', () => {
     expect(formatDeletedDate(ago(3600), NOW)).toBe('Hoy')
     expect(formatDeletedDate(ago(24 * 3600), NOW)).toBe('Ayer')
     expect(formatDeletedDate(new Date(2026, 7, 27), NOW)).toBe('27 de agosto')
-  })
-})
-
-describe('daysUntilPurge', () => {
-  it('cuenta los días restantes de 30', () => {
-    expect(daysUntilPurge(NOW, 30, NOW)).toBe(30)
-    expect(daysUntilPurge(ago(24 * 3600), 30, NOW)).toBe(29)
-    expect(daysUntilPurge(ago(25 * 24 * 3600), 30, NOW)).toBe(5)
-  })
-
-  it('nunca es negativo', () => {
-    expect(daysUntilPurge(ago(40 * 24 * 3600), 30, NOW)).toBe(0)
   })
 })
 

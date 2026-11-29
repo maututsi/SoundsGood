@@ -26,7 +26,11 @@
     calc(var(--layout-sidebar-left) + var(--layout-sidebar-width) + var(--layout-content-gap));
 }
 
-.engineError {
+.alert {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
   margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border: 1px solid rgba(220, 38, 38, 0.3);
@@ -36,4 +40,18 @@
   font-size: var(--text-sm);
   white-space: pre-wrap;
   user-select: text;
+}
+
+.dismiss {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 2px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+}
+
+.dismiss:hover {
+  background: rgba(220, 38, 38, 0.1);
 }

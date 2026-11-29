@@ -1,4 +1,5 @@
-// Datos de ejemplo de la etapa 1, basados en los textos de los mockups.
+// Datos de ejemplo basados en los textos de los mockups.
+// createMockData arma un estado completo para las pruebas del renderer.
 
 import type { AppData, Sound } from './types'
 
@@ -15,8 +16,6 @@ export function createMockData(now: Date = new Date()): AppData {
   const ago = (ms: number): Date => new Date(now.getTime() - ms)
 
   return {
-    user: { name: 'Jason Duval' },
-
     projects: [
       {
         id: 'p1',
@@ -130,6 +129,26 @@ export function createMockData(now: Date = new Date()): AppData {
       }
     ],
     trashRetentionDays: 30,
+    ...createExampleContent(),
+
+    settings: {
+      language: 'es-MX',
+      appearance: 'auto',
+      saveFolder: 'C:\\Users\\jason\\Documents\\SoundsGood',
+      autosave: true,
+      tooltips: true
+    },
+    saveFolderLabel: 'Documentos > SoundsGood'
+  }
+}
+
+/**
+ * Usuario y sonidos de ejemplo. La app los usa hasta que exista el backend
+ * (etapa 9); proyectos, papelera y configuración ya vienen del disco.
+ */
+export function createExampleContent(): Pick<AppData, 'user' | 'library' | 'userSounds'> {
+  return {
+    user: { name: 'Jason Duval' },
 
     library: [
       {
@@ -179,17 +198,6 @@ export function createMockData(now: Date = new Date()): AppData {
         sound('u5', 'Cierre del episodio', '0:35')
       ],
       published: [sound('u6', 'Intro del podcast', '0:18', 'Jason Duval')]
-    },
-
-    settings: {
-      language: 'es-MX',
-      appearance: 'auto',
-      saveFolder: 'Documentos > SoundsGood',
-      autosave: true,
-      tooltips: true
     }
   }
 }
-
-/** Pestañas abiertas al iniciar, como en los mockups (Episodio 1 y Episodio 2). */
-export const MOCK_OPEN_PROJECT_IDS = ['p1', 'p2']

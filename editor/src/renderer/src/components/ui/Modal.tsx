@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 
 import styles from './Modal.module.css'
@@ -12,6 +12,8 @@ export interface ModalProps {
   size?: 'sm' | 'lg'
   /** Centrar título y descripción (modales de grabación). */
   centered?: boolean
+  /** Elemento que recibe el foco al abrir (por defecto, el propio diálogo). */
+  initialFocusRef?: RefObject<HTMLElement | null>
   children?: ReactNode
 }
 
@@ -26,20 +28,28 @@ export function Modal({
   description,
   size = 'sm',
   centered = false,
+  initialFocusRef,
   children
 }: ModalProps): React.JSX.Element | null {
   const titleId = useId()
   const descriptionId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
+  // onClose suele ser una función nueva en cada render; se guarda en un ref para
+  // que el efecto de foco no se reinicie (y mueva el foco) cada vez.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
 
   useEffect(() => {
     if (!open) return
 
     const previouslyFocused = document.activeElement as HTMLElement | null
-    dialogRef.current?.focus()
+    const firstFocus = initialFocusRef?.current ?? dialogRef.current
+    firstFocus?.focus()
 
     function handleKeyDown(event: KeyboardEvent): void {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') onCloseRef.current()
     }
     document.addEventListener('keydown', handleKeyDown)
 
@@ -47,7 +57,7 @@ export function Modal({
       document.removeEventListener('keydown', handleKeyDown)
       previouslyFocused?.focus()
     }
-  }, [open, onClose])
+  }, [open, initialFocusRef])
 
   if (!open) return null
 

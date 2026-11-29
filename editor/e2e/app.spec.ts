@@ -3,16 +3,27 @@ import {
   expect,
   test,
   type ElectronApplication,
+  type Locator,
   type Page
 } from '@playwright/test'
-import { resolve } from 'path'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join, resolve } from 'path'
 
 const editorDir = resolve(__dirname, '..')
 
+/** Carpetas temporales de cada prueba: nunca se tocan los proyectos reales. */
+interface Sandbox {
+  userData: string
+  documents: string
+  saveFolder: string
+}
+
+let sandbox: Sandbox
 let app: ElectronApplication
 let window: Page
 
-test.beforeEach(async () => {
+async function launch(): Promise<void> {
   // Si ELECTRON_RUN_AS_NODE quedara definida, Electron arrancaría como Node y no abriría ventana.
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -20,18 +31,36 @@ test.beforeEach(async () => {
         entry[1] !== undefined && entry[0] !== 'ELECTRON_RUN_AS_NODE'
     )
   )
+  env.SOUNDSGOOD_USER_DATA = sandbox.userData
+  env.SOUNDSGOOD_DOCUMENTS = sandbox.documents
+
   app = await electron.launch({ args: ['.'], cwd: editorDir, env })
   window = await app.firstWindow()
+  await expect(window.getByRole('navigation', { name: 'Menú principal' })).toBeVisible()
+}
+
+test.beforeEach(async () => {
+  const root = mkdtempSync(join(tmpdir(), 'soundsgood-e2e-'))
+  sandbox = {
+    userData: join(root, 'userData'),
+    documents: join(root, 'Documents'),
+    saveFolder: join(root, 'Documents', 'SoundsGood')
+  }
+  await launch()
 })
 
 test.afterEach(async () => {
   await app.close()
+  rmSync(join(sandbox.userData, '..'), { recursive: true, force: true })
 })
 
+const heading = (name: string): Locator => window.getByRole('heading', { level: 1, name })
+const menu = (): Locator => window.getByRole('navigation', { name: 'Menú principal' })
+const tabs = (): Locator => window.getByRole('tablist', { name: 'Proyectos abiertos' })
+
 test('la app abre en Inicio y el motor de audio responde', async () => {
-  await expect(
-    window.getByRole('heading', { level: 1, name: '¿Qué quieres crear hoy?' })
-  ).toBeVisible()
+  await expect(heading('¿Qué quieres crear hoy?')).toBeVisible()
+  await expect(window.getByText('Aquí aparecerán los proyectos en los que trabajes.')).toBeVisible()
   await expect(window.getByRole('alert')).toHaveCount(0)
 
   await window.getByRole('link', { name: /Cuenta y configuración/ }).click()
@@ -42,31 +71,91 @@ test('la app abre en Inicio y el motor de audio responde', async () => {
 })
 
 test('se puede recorrer todo el menú lateral', async () => {
-  const menu = window.getByRole('navigation', { name: 'Menú principal' })
-
-  for (const [link, heading] of [
+  for (const [link, title] of [
     ['Proyectos', 'Mis Proyectos'],
     ['Sonidos', 'Sonidos'],
     ['Papelera', 'Papelera'],
     ['Inicio', '¿Qué quieres crear hoy?']
   ]) {
-    await menu.getByRole('link', { name: link }).click()
-    await expect(window.getByRole('heading', { level: 1, name: heading })).toBeVisible()
-    await expect(menu.getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page')
+    await menu().getByRole('link', { name: link }).click()
+    await expect(heading(title)).toBeVisible()
+    await expect(menu().getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page')
   }
 })
 
-test('crear un proyecto lo abre en una pestaña y al cerrarla pasa a la pestaña vecina', async () => {
-  const tabs = window.getByRole('tablist', { name: 'Proyectos abiertos' })
-
+test('crear un proyecto lo guarda en disco y lo abre en una pestaña', async () => {
   await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
-  await expect(window.getByRole('heading', { level: 1, name: 'Proyecto sin título' })).toBeVisible()
-  await expect(tabs.getByRole('tab', { name: 'Proyecto sin título' })).toHaveAttribute(
+  await expect(heading('Proyecto sin título')).toBeVisible()
+  await expect(tabs().getByRole('tab', { name: 'Proyecto sin título' })).toHaveAttribute(
     'aria-selected',
     'true'
   )
+  expect(existsSync(join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'meta.json'))).toBe(true)
 
-  await tabs.getByRole('button', { name: 'Cerrar Proyecto sin título' }).click()
-  await expect(tabs.getByRole('tab', { name: 'Proyecto sin título' })).toHaveCount(0)
-  await expect(window.getByRole('heading', { level: 1, name: 'Episodio 2' })).toBeVisible()
+  await tabs().getByRole('button', { name: 'Cerrar Proyecto sin título' }).click()
+  await expect(heading('¿Qué quieres crear hoy?')).toBeVisible()
+})
+
+test('proyecto: crear → Inicio → papelera → restaurar', async () => {
+  // Crear desde la pestaña + y verlo en Recientes.
+  await window.getByRole('button', { name: 'Nuevo proyecto' }).click()
+  await expect(heading('Proyecto sin título')).toBeVisible()
+  await menu().getByRole('link', { name: 'Inicio' }).click()
+  const recent = window.getByRole('region', { name: 'Recientes' })
+  await expect(recent.getByRole('button', { name: /Proyecto sin título/ })).toBeVisible()
+
+  // Mandarlo a la papelera desde Mis proyectos.
+  await menu().getByRole('link', { name: 'Proyectos' }).click()
+  await window.getByRole('button', { name: 'Más opciones de Proyecto sin título' }).click()
+  await window.getByRole('menuitem', { name: 'Mover a la papelera' }).click()
+  await expect(
+    window.getByText('Todavía no tienes proyectos. Empieza uno desde Inicio.')
+  ).toBeVisible()
+  await expect(tabs().getByRole('tab')).toHaveCount(0)
+  await expect
+    .poll(() => readdirSync(join(sandbox.saveFolder, '.trash')))
+    .toEqual(['Proyecto sin título.sgproj'])
+
+  // Restaurarlo desde la Papelera.
+  await menu().getByRole('link', { name: 'Papelera' }).click()
+  await expect(window.getByRole('row', { name: /Proyecto sin título/ })).toContainText('30 días')
+  await window.getByRole('button', { name: 'Restaurar Proyecto sin título' }).click()
+  await expect(window.getByText('La papelera está vacía.')).toBeVisible()
+
+  await menu().getByRole('link', { name: 'Proyectos' }).click()
+  await expect(window.getByRole('button', { name: 'Abrir Proyecto sin título' })).toBeVisible()
+  expect(existsSync(join(sandbox.saveFolder, 'Proyecto sin título.sgproj'))).toBe(true)
+})
+
+test('los cambios siguen ahí al volver a abrir la app', async () => {
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await expect(heading('Proyecto sin título')).toBeVisible()
+
+  await menu().getByRole('link', { name: 'Proyectos' }).click()
+  await window.getByRole('button', { name: 'Más opciones de Proyecto sin título' }).click()
+  await window.getByRole('menuitem', { name: 'Renombrar' }).click()
+  await window.getByRole('textbox', { name: 'Nombre' }).fill('Mi podcast')
+  await window.getByRole('button', { name: 'Guardar' }).click()
+  await window.getByRole('button', { name: 'Agregar Mi podcast a favoritos' }).click()
+
+  await window.getByRole('link', { name: /Cuenta y configuración/ }).click()
+  await window.getByRole('switch', { name: 'Consejos al pasar el cursor' }).click()
+  await expect(window.getByRole('switch', { name: 'Consejos al pasar el cursor' })).toHaveAttribute(
+    'aria-checked',
+    'false'
+  )
+  await expect.poll(() => existsSync(join(sandbox.saveFolder, 'Mi podcast.sgproj'))).toBe(true)
+
+  await app.close()
+  await launch()
+
+  await menu().getByRole('link', { name: 'Proyectos' }).click()
+  await window.getByRole('radio', { name: 'Favoritos' }).click()
+  await expect(window.getByRole('button', { name: 'Abrir Mi podcast' })).toBeVisible()
+
+  await window.getByRole('link', { name: /Cuenta y configuración/ }).click()
+  await expect(window.getByRole('switch', { name: 'Consejos al pasar el cursor' })).toHaveAttribute(
+    'aria-checked',
+    'false'
+  )
 })

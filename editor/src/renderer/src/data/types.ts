@@ -1,6 +1,10 @@
-// Modelos que muestra la interfaz. En la etapa 1 vienen de datos de ejemplo;
-// en la etapa 2 los proyectos y la papelera vendrán del disco, y en la etapa 9
-// los sonidos y la cuenta del backend.
+// Modelos que muestra la interfaz. Proyectos, papelera y configuración vienen
+// del disco (etapa 2); usuario y sonidos siguen siendo datos de ejemplo hasta
+// que exista el backend (etapa 9).
+
+import type { Settings } from '../../../shared/projects'
+
+export type { Appearance, Settings } from '../../../shared/projects'
 
 export interface User {
   name: string
@@ -12,6 +16,7 @@ export interface ProjectSummary {
   durationSeconds: number
   modifiedAt: Date
   favorite: boolean
+  /** Compartido con otras personas; llega con el backend (etapa 9). */
   shared: boolean
 }
 
@@ -43,16 +48,6 @@ export interface UserSounds {
   published: Sound[]
 }
 
-export type Appearance = 'light' | 'dark' | 'auto'
-
-export interface Settings {
-  language: 'es-MX'
-  appearance: Appearance
-  saveFolder: string
-  autosave: boolean
-  tooltips: boolean
-}
-
 export interface AppData {
   user: User
   projects: ProjectSummary[]
@@ -61,4 +56,6 @@ export interface AppData {
   library: SoundCategory[]
   userSounds: UserSounds
   settings: Settings
+  /** Carpeta de guardado para mostrar, p. ej. "Documentos > SoundsGood". */
+  saveFolderLabel: string
 }

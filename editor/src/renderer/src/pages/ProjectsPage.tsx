@@ -3,7 +3,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { PageHeader } from '../components/layout/PageHeader'
+import { RenameDialog } from '../components/projects/RenameDialog'
 import { IconButton } from '../components/ui/IconButton'
+import { Menu } from '../components/ui/Menu'
 import { SearchInput } from '../components/ui/SearchInput'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
 import { Waveform } from '../components/ui/Waveform'
@@ -37,17 +39,24 @@ function filterProjects(
 }
 
 export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.Element {
-  const { projects, toggleFavorite } = useAppData()
-  const { openProject } = useOpenProjects()
+  const { projects, toggleFavorite, renameProject, moveToTrash } = useAppData()
+  const { openProject, closeProject } = useOpenProjects()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
+  const [renaming, setRenaming] = useState<ProjectSummary | null>(null)
 
   const visible = filterProjects(projects, filter, query)
 
   function open(projectId: string): void {
     openProject(projectId)
     navigate(projectPath(projectId))
+  }
+
+  function trash(projectId: string): void {
+    // Un proyecto en la papelera no puede quedarse abierto en una pestaña.
+    closeProject(projectId)
+    moveToTrash(projectId)
   }
 
   return (
@@ -120,16 +129,30 @@ export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.El
                   }
                   onClick={() => toggleFavorite(project.id)}
                 />
-                <IconButton
-                  variant="ghost"
+                <Menu
                   label={`Más opciones de ${project.name}`}
                   icon={<Ellipsis size={20} />}
+                  items={[
+                    { label: 'Renombrar', onSelect: () => setRenaming(project) },
+                    {
+                      label: 'Mover a la papelera',
+                      danger: true,
+                      onSelect: () => trash(project.id)
+                    }
+                  ]}
                 />
               </div>
             </li>
           ))}
         </ul>
       )}
+
+      <RenameDialog
+        open={renaming !== null}
+        currentName={renaming?.name ?? ''}
+        onClose={() => setRenaming(null)}
+        onRename={(name) => renameProject(renaming!.id, name)}
+      />
     </>
   )
 }

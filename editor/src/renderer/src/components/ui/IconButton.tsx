@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 
 import styles from './IconButton.module.css'
 
@@ -14,6 +14,7 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
   icon: ReactNode
   variant?: IconButtonVariant
   size?: 'sm' | 'md' | 'lg'
+  ref?: Ref<HTMLButtonElement>
 }
 
 export function IconButton({

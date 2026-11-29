@@ -55,16 +55,6 @@ export function formatDeletedDate(date: Date, now: Date = new Date()): string {
   return date.toLocaleDateString('es-MX', { day: 'numeric', month: 'long' })
 }
 
-/** Días que le quedan a un elemento en la papelera (mínimo 0). */
-export function daysUntilPurge(
-  deletedAt: Date,
-  retentionDays: number,
-  now: Date = new Date()
-): number {
-  const elapsedDays = Math.round((startOfDay(now) - startOfDay(deletedAt)) / (DAY * 1000))
-  return Math.max(0, retentionDays - elapsedDays)
-}
-
 /** "Jason Duval" → "JD" (para el avatar). */
 export function initials(name: string): string {
   return name
