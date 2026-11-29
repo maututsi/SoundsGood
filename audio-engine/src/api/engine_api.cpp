@@ -61,12 +61,34 @@ namespace soundsgood::api
 
     project_state engine::open_project(const std::string& project_id, const std::string& folder)
     {
-        return to_state(impl_->open_project(project_id, folder));
+        impl_->open_project(project_id, folder);
+        return project(project_id);
     }
 
     project_state engine::project(const std::string& project_id) const
     {
-        return to_state(impl_->project(project_id));
+        auto state = to_state(impl_->project(project_id));
+        state.can_undo = impl_->history(project_id).can_undo();
+        state.can_redo = impl_->history(project_id).can_redo();
+        return state;
+    }
+
+    project_state engine::execute(const std::string& id, core::edit operation)
+    {
+        impl_->execute(id, std::move(operation));
+        return project(id);
+    }
+
+    project_state engine::undo(const std::string& id)
+    {
+        impl_->undo(id);
+        return project(id);
+    }
+
+    project_state engine::redo(const std::string& id)
+    {
+        impl_->redo(id);
+        return project(id);
     }
 
     std::string engine::project_folder(const std::string& project_id) const

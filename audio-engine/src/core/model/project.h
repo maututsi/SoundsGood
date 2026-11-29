@@ -20,6 +20,7 @@ namespace soundsgood::core
         /** Duración en samples, ya convertida a la frecuencia del proyecto. */
         std::int64_t length = 0;
         int channels = 0;
+        bool operator==(const source_info&) const = default;
     };
 
     struct clip
@@ -31,6 +32,7 @@ namespace soundsgood::core
         /** Parte de la fuente que se usa: [source_start, source_end). */
         std::int64_t source_start = 0;
         std::int64_t source_end = 0;
+        bool operator==(const clip&) const = default;
 
         std::int64_t length() const { return source_end - source_start; }
         std::int64_t timeline_end() const { return timeline_start + length(); }
@@ -42,6 +44,7 @@ namespace soundsgood::core
         std::string name;
         bool muted = false;
         std::vector<clip> clips;
+        bool operator==(const track&) const = default;
     };
 
     class project
@@ -64,7 +67,23 @@ namespace soundsgood::core
         /** Agrega una pista nueva con un clip que ocupa toda la fuente, desde el inicio. */
         const track& add_track_with_source(const std::string& source_id, std::string track_name);
 
+        const track& add_track(std::string name);
+        void remove_track(const std::string& track_id);
+        void set_track_mute(const std::string& track_id, bool muted);
+        const clip& add_clip(const std::string& track_id, const std::string& source_id,
+                             std::int64_t timeline_start, std::int64_t source_start,
+                             std::int64_t source_end);
+        void remove_clip(const std::string& clip_id);
+        void move_clip(const std::string& clip_id, const std::string& track_id,
+                       std::int64_t timeline_start);
+        /** Corte en samples absolutos de la línea de tiempo, dentro del clip. */
+        void split_clip(const std::string& clip_id, std::int64_t at);
+        bool operator==(const project&) const = default;
+
     private:
+        track& require_track(const std::string& track_id);
+        track& clip_track(const std::string& clip_id);
+        void validate_clip(const clip& value) const;
         std::string next_id(const char* prefix);
 
         std::string id_;

@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { EngineProjectState, TransportState } from '../../../shared/engine'
+import type { EngineCommand, EngineProjectState, TransportState } from '../../../shared/engine'
 import { useAppData } from '../data/app-data'
 import { errorMessage } from '../data/backend'
 
 export interface ProjectEngine {
+  execute: (command: EngineCommand) => void
+  undo: () => void
+  redo: () => void
   /** Estado del proyecto en el motor (null mientras se abre). */
   project: EngineProjectState | null
   transport: TransportState | null
@@ -25,6 +28,7 @@ export interface ProjectEngine {
  */
 export function useProjectEngine(projectId: string, enabled: boolean): ProjectEngine {
   const { refreshProjects } = useAppData()
+  const editing = useRef(false)
   // Cada estado guarda de qué proyecto es: al cambiar de proyecto, el anterior
   // simplemente deja de coincidir (sin reiniciarlo dentro del efecto).
   const [projectState, setProjectState] = useState<EngineProjectState | null>(null)
@@ -122,7 +126,45 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
     [apply, transport]
   )
 
+  const editProject = useCallback(
+    async (work: () => Promise<EngineProjectState>) => {
+      if (!enabled || importing || editing.current) return
+      editing.current = true
+      setError(null)
+      try {
+        setProjectState(await work())
+        await refreshProjects()
+      } catch (cause) {
+        setError(errorMessage(cause))
+        // La edición puede haberse aplicado aunque guardar meta.json falle.
+        try {
+          setProjectState(await window.engine.openProject(projectId))
+        } catch {
+          /* conservar error */
+        }
+      } finally {
+        editing.current = false
+      }
+    },
+    [enabled, importing, projectId, refreshProjects]
+  )
+  const execute = useCallback(
+    (command: EngineCommand) => {
+      void editProject(() => window.engine.execute(projectId, command))
+    },
+    [editProject, projectId]
+  )
+  const undo = useCallback(() => {
+    void editProject(() => window.engine.undo(projectId))
+  }, [editProject, projectId])
+  const redo = useCallback(() => {
+    void editProject(() => window.engine.redo(projectId))
+  }, [editProject, projectId])
+
   return {
+    execute,
+    undo,
+    redo,
     project,
     transport,
     importing,

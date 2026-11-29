@@ -229,3 +229,74 @@ test('importar un audio lo muestra en la línea de tiempo y se puede reproducir'
     window.getByRole('region', { name: 'Recientes' }).getByText(/0:03 • Modificado/)
   ).toBeVisible()
 })
+
+test('edición: cortar, deshacer, rehacer, silenciar y borrar', async () => {
+  const wav = join(sandbox.userData, '..', 'edicion.wav')
+  writeWav(wav, 3)
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await mockOpenDialog([wav])
+  await window.getByRole('button', { name: 'Elige un sonido' }).click()
+  await window.getByTestId('clip').click()
+  await window.evaluate(() =>
+    (globalThis as unknown as { engine: { seek(seconds: number): Promise<unknown> } }).engine.seek(
+      1
+    )
+  )
+  await window.getByRole('button', { name: 'Cortar', exact: true }).click()
+  await expect(window.getByTestId('clip')).toHaveCount(2)
+  await window.getByRole('button', { name: 'Deshacer', exact: true }).click()
+  await expect(window.getByTestId('clip')).toHaveCount(1)
+  await window.keyboard.press('Control+y')
+  await expect(window.getByTestId('clip')).toHaveCount(2)
+  await window.getByRole('button', { name: 'Silenciar edicion.wav' }).click()
+  await expect(window.getByRole('button', { name: 'Silenciar edicion.wav' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await window.getByTestId('clip').first().click()
+  await window.getByRole('button', { name: 'Borrar clip' }).click()
+  await expect(window.getByTestId('clip')).toHaveCount(1)
+  await window.keyboard.press('Control+z')
+  await expect(window.getByTestId('clip')).toHaveCount(2)
+})
+
+test('edición: zoom, scroll y arrastre entre pistas conservan la posición', async () => {
+  const wav = join(sandbox.userData, '..', 'mover.wav')
+  writeWav(wav, 3)
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await mockOpenDialog([wav])
+  await window.getByRole('button', { name: 'Elige un sonido' }).click()
+  await expect(window.getByTestId('clip')).toHaveCount(1)
+  await window.getByRole('button', { name: 'Agregar pista' }).click()
+  const lane = window.getByRole('group', { name: 'Pista Pista 2' })
+  await expect(lane).toBeVisible()
+  const zoom = window.getByRole('slider', { name: 'Zoom' })
+  await zoom.focus()
+  await window.keyboard.press('End')
+  const clip = window.getByTestId('clip')
+  const source = await clip.boundingBox()
+  const target = await lane.boundingBox()
+  if (!source || !target) throw Error('No se encontró el clip o la pista')
+  await window.mouse.move(source.x + 10, source.y + 10)
+  await window.mouse.down()
+  await window.mouse.move(source.x + 30, source.y + 15, { steps: 5 })
+  await window.mouse.move(source.x + 120, target.y + 25, { steps: 10 })
+  await window.mouse.up()
+  await expect(lane.getByTestId('clip')).toHaveCount(1)
+  await expect(
+    window.getByRole('group', { name: 'Pista mover.wav' }).getByTestId('clip')
+  ).toHaveCount(0)
+  const scrolled = await lane.evaluate((element) => {
+    let ancestor = element.parentElement
+    while (ancestor && getComputedStyle(ancestor).overflowX !== 'auto')
+      ancestor = ancestor.parentElement
+    if (!ancestor) return false
+    ancestor.scrollLeft = 200
+    return ancestor.scrollLeft > 0
+  })
+  expect(scrolled).toBe(true)
+  await window.keyboard.press('Control+z')
+  await expect(
+    window.getByRole('group', { name: 'Pista mover.wav' }).getByTestId('clip')
+  ).toHaveCount(1)
+})

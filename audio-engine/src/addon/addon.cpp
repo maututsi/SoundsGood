@@ -11,6 +11,7 @@
 #include <napi.h>
 
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -41,6 +42,8 @@ namespace
         result.Set("sampleRate", state.sample_rate);
         result.Set("length", number(env, state.length));
 
+        result.Set("canUndo", state.can_undo);
+        result.Set("canRedo", state.can_redo);
         Napi::Array sources = Napi::Array::New(env, state.sources.size());
         for (uint32_t i = 0; i < state.sources.size(); ++i)
         {
@@ -332,6 +335,60 @@ namespace
         });
     }
 
+    core::edit read_edit(Napi::Env env, Napi::Value value)
+    {
+        if (!value.IsObject() || value.IsArray() || value.IsNull())
+            throw Napi::TypeError::New(env, "Comando inválido");
+        auto obj = value.As<Napi::Object>();
+        auto text = [&](const char* key) -> std::string {
+            auto v = obj.Get(key);
+            if (!v.IsString() || v.As<Napi::String>().Utf8Value().empty())
+                throw Napi::TypeError::New(env, std::string("Texto inválido: ") + key);
+            return v.As<Napi::String>().Utf8Value();
+        };
+        auto sample = [&](const char* key) -> std::int64_t {
+            auto v = obj.Get(key);
+            if (!v.IsNumber()) throw Napi::TypeError::New(env, "Se esperaba un sample entero");
+            double n = v.As<Napi::Number>().DoubleValue();
+            if (!std::isfinite(n) || n < 0 || n > 9007199254740991.0 || std::floor(n) != n)
+                throw Napi::RangeError::New(env, "Sample fuera de rango");
+            return static_cast<std::int64_t>(n);
+        };
+        const auto type = text("type");
+        if (type == "add_track") return core::add_track{text("name")};
+        if (type == "remove_track") return core::remove_track{text("trackId")};
+        if (type == "set_track_mute") {
+            if (!obj.Get("muted").IsBoolean()) throw Napi::TypeError::New(env, "muted debe ser booleano");
+            return core::set_track_mute{text("trackId"), obj.Get("muted").As<Napi::Boolean>().Value()};
+        }
+        if (type == "add_clip") return core::add_clip{text("trackId"), text("sourceId"), sample("timelineStart"), sample("sourceStart"), sample("sourceEnd")};
+        if (type == "remove_clip") return core::remove_clip{text("clipId")};
+        if (type == "move_clip") return core::move_clip{text("clipId"), text("trackId"), sample("timelineStart")};
+        if (type == "split_clip") return core::split_clip{text("clipId"), sample("at")};
+        throw Napi::TypeError::New(env, "Tipo de comando desconocido");
+    }
+
+    Napi::Value execute(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            return to_js(info.Env(), require_engine(info.Env()).execute(string_arg(info, 0, "projectId"), read_edit(info.Env(), info[1])));
+        });
+    }
+
+    Napi::Value undo(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            return to_js(info.Env(), require_engine(info.Env()).undo(string_arg(info, 0, "projectId")));
+        });
+    }
+
+    Napi::Value redo(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            return to_js(info.Env(), require_engine(info.Env()).redo(string_arg(info, 0, "projectId")));
+        });
+    }
+
     Napi::Value import_file(const Napi::CallbackInfo& info)
     {
         return guarded(info, [&]() -> Napi::Value {
@@ -431,6 +488,9 @@ Napi::Object Init(Napi::Env env, Napi::Object exports)
     exports.Set("startOutput", Napi::Function::New(env, start_output, "startOutput"));
     exports.Set("openProject", Napi::Function::New(env, open_project, "openProject"));
     exports.Set("getProject", Napi::Function::New(env, get_project, "getProject"));
+    exports.Set("execute", Napi::Function::New(env, execute, "execute"));
+    exports.Set("undo", Napi::Function::New(env, undo, "undo"));
+    exports.Set("redo", Napi::Function::New(env, redo, "redo"));
     exports.Set("importFile", Napi::Function::New(env, import_file, "importFile"));
     exports.Set("getPeaks", Napi::Function::New(env, get_peaks, "getPeaks"));
     exports.Set("setActiveProject", Napi::Function::New(env, set_active_project, "setActiveProject"));

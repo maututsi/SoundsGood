@@ -6,6 +6,8 @@ import type { EngineAddon } from './engine-service'
 
 function state(length: number, tracks = 1): EngineProjectState {
   return {
+    canUndo: false,
+    canRedo: false,
     id: 'p1',
     sampleRate: 48000,
     length,
@@ -107,4 +109,20 @@ describe('engine controller', () => {
     await controller.setActiveProject('p1')
     expect(addon.openProject).toHaveBeenCalledBefore(vi.mocked(addon.setActiveProject))
   })
+})
+
+it('edición, undo y redo actualizan la duración y devuelven el estado del motor', async () => {
+  const { addon, projects, controller } = setup()
+  const edited = { ...state(48000), canUndo: true }
+  addon.execute = vi.fn(() => edited)
+  addon.undo = vi.fn(() => state(96000))
+  addon.redo = vi.fn(() => edited)
+  const command = { type: 'remove_clip' as const, clipId: 'c1' }
+  expect(await controller.execute('p1', command)).toEqual(edited)
+  expect(addon.execute).toHaveBeenCalledWith('p1', command)
+  expect(projects.updateDuration).toHaveBeenLastCalledWith('p1', 1)
+  await controller.undo('p1')
+  expect(projects.updateDuration).toHaveBeenLastCalledWith('p1', 2)
+  await controller.redo('p1')
+  expect(projects.updateDuration).toHaveBeenLastCalledWith('p1', 1)
 })

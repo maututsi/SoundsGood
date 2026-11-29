@@ -1,5 +1,5 @@
 .timeline {
-  --gutter: 36px;
+  --gutter: 72px;
   --track-height: 82px;
   user-select: none;
 }
@@ -110,4 +110,16 @@
   border-radius: var(--radius-full);
   background: var(--gradient-orb);
   transform: translateX(-50%);
+}
+
+.viewport {
+  overflow-x: auto;
+  min-width: 0;
+}
+.clip[aria-pressed='true'] {
+  outline: 2px solid var(--color-wave);
+  outline-offset: -2px;
+}
+.clip {
+  cursor: grab;
 }

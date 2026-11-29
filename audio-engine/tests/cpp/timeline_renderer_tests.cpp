@@ -115,3 +115,26 @@ TEST_CASE("compile_graph omite pistas silenciadas y fuentes sin cargar", "[rende
     REQUIRE(graph->clips.size() == 1);
     REQUIRE(graph->clips[0].buffer == buffer);
 }
+
+
+TEST_CASE("Cortar conserva todas las muestras y silenciar deja solo las otras pistas", "[renderer][editing]")
+{
+    core::project p("edit");
+    const auto a = p.add_source("a.wav", 200, 1).id;
+    const auto b = p.add_source("b.wav", 200, 1).id;
+    const auto first = p.add_track_with_source(a, "a").id;
+    const auto clip_id = p.tracks()[0].clips[0].id;
+    p.add_track_with_source(b, "b");
+    const auto buffer = shared(test::ramp(1, 200));
+    auto compile = [&] { return audio::compile_graph(p, [&](const std::string&) { return buffer; }); };
+    const auto original = render(*compile(), 0, 200, 31);
+    p.split_clip(clip_id, 73);
+    const auto split = render(*compile(), 0, 200, 17);
+    p.set_track_mute(first, true);
+    const auto muted = render(*compile(), 0, 200, 23);
+    for (int i = 0; i < 200; ++i)
+    {
+        REQUIRE(split.getSample(0, i) == original.getSample(0, i));
+        REQUIRE(muted.getSample(0, i) == buffer->getSample(0, i));
+    }
+}

@@ -9,6 +9,7 @@
 #include <juce_core/juce_core.h>
 
 #include "core/model/project.h"
+#include "core/commands/command_history.h"
 #include "devices/device_service.h"
 #include "playback/transport.h"
 #include "sources/audio_decoder.h"
@@ -60,12 +61,17 @@ namespace soundsgood::audio
         void set_active_project(const std::string& project_id);
         const std::string& active_project() const { return active_; }
 
+        const core::project& execute(const std::string& id, core::edit operation);
+        const core::project& undo(const std::string& id);
+        const core::project& redo(const std::string& id);
+        const core::command_history& history(const std::string& id) const { return data(id).history; }
         transport& playback() { return transport_; }
         const transport& playback() const { return transport_; }
 
     private:
         struct open_project_data
         {
+            core::command_history history;
             std::string folder;
             std::unique_ptr<core::project> model;
             std::map<std::string, std::shared_ptr<const juce::AudioBuffer<float>>> buffers;

@@ -104,13 +104,28 @@ Cada proyecto es una carpeta `Nombre.sgproj/` dentro de la carpeta de guardado (
 
 **Objetivo:** varias pistas, mover, cortar, borrar y silenciar, con deshacer y rehacer.
 
+**Implementada y validada en `etapa4` (2026-11-29).** Modelo, comandos,
+publicación del graph, API e interfaz de edición conectados.
+
+Validación: 53 pruebas C++ pasaron (la prueba MP3 preexistente se omitió por falta
+de fixture), 5 pruebas del addon en Node/Electron, 173 pruebas del editor y 8
+pruebas E2E en Electron. TypeScript, ESLint y build del editor también pasan.
+La primera compilación local requirió instalar las herramientas C++ de Visual
+Studio; se compiló con MSVC y paralelismo limitado a dos procesos.
+
+El historial pertenece a cada proyecto y guarda solo metadatos (sin duplicar
+buffers de audio). Importar un archivo inicia un historial nuevo para evitar
+restaurar estados que pierdan fuentes recién importadas. Las ediciones siguen
+en memoria hasta la persistencia de la etapa 6.
+
+
 | # | Paso | Prueba |
 |---|---|---|
-| 4.1 | Modelo `project` / `track` / `clip` en `core/` | Catch2: invariantes (sin clips con duración negativa ni ids repetidos) |
-| 4.2 | `command_history` + comandos: agregar o borrar pista y clip, mover clip, cortar y silenciar pista | Catch2: para cada comando, `apply` + `revert` deja el proyecto igual que antes; deshacer/rehacer en cadena |
-| 4.3 | Compilar el graph después de cada comando y publicarlo al hilo de audio sin locks | Catch2: render tras cortar = render original; render con pista silenciada = solo las demás |
-| 4.4 | API: `execute`, `undo`, `redo` regresando el `ProjectState` | `node:test`: secuencia de comandos desde JS |
-| 4.5 | UI: seleccionar clip, arrastrar entre pistas, herramienta Cortar en el cursor, silenciar, deshacer/rehacer (botones y Ctrl+Z / Ctrl+Y), zoom y scroll horizontal | Vitest: conversión píxeles ↔ tiempo según el zoom. Playwright: cortar → hay dos clips → deshacer → uno |
+| 4.1 | ✅ Modelo `project` / `track` / `clip` en `core/` | Catch2: invariantes (sin clips con duración negativa ni ids repetidos) |
+| 4.2 | ✅ `command_history` + comandos: agregar o borrar pista y clip, mover clip, cortar y silenciar pista | Catch2: para cada comando, `apply` + `revert` deja el proyecto igual que antes; deshacer/rehacer en cadena |
+| 4.3 | ✅ Compilar el graph después de cada comando y publicarlo al hilo de audio sin locks | Catch2: render tras cortar = render original; render con pista silenciada = solo las demás |
+| 4.4 | ✅ API: `execute`, `undo`, `redo` regresando el `ProjectState` | `node:test`: secuencia de comandos desde JS |
+| 4.5 | ✅ UI: seleccionar clip, arrastrar entre pistas, herramienta Cortar en el cursor, silenciar, deshacer/rehacer (botones y Ctrl+Z / Ctrl+Y), zoom y scroll horizontal | Vitest: conversión píxeles ↔ tiempo según el zoom. Playwright: cortar → hay dos clips → deshacer → uno |
 
 ---
 

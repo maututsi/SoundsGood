@@ -100,6 +100,7 @@ namespace soundsgood::audio
         const auto& source = entry.model->add_source(import.file_name, import.audio.length, import.audio.channels);
         entry.buffers[source.id] = std::move(import.audio.buffer);
         entry.model->add_track_with_source(source.id, import.track_name);
+        entry.history.clear();
         republish(project_id);
         return *entry.model;
     }
@@ -123,6 +124,51 @@ namespace soundsgood::audio
         active_ = project_id;
         transport_.seek(0);
         republish(project_id);
+    }
+
+    const core::project& audio_engine::execute(const std::string& id, core::edit operation)
+    {
+        auto& entry = data(id);
+        auto model = *entry.model;
+        auto history = entry.history;
+        history.execute(model, std::move(operation));
+        auto graph = compile_graph(model, [&entry](const std::string& source_id) {
+            return entry.buffers.at(source_id);
+        });
+        if (id == active_) transport_.set_graph(std::move(graph));
+        *entry.model = std::move(model);
+        entry.history = std::move(history);
+        return *entry.model;
+    }
+
+    const core::project& audio_engine::undo(const std::string& id)
+    {
+        auto& entry = data(id);
+        auto model = *entry.model;
+        auto history = entry.history;
+        history.undo(model);
+        auto graph = compile_graph(model, [&entry](const std::string& source_id) {
+            return entry.buffers.at(source_id);
+        });
+        if (id == active_) transport_.set_graph(std::move(graph));
+        *entry.model = std::move(model);
+        entry.history = std::move(history);
+        return *entry.model;
+    }
+
+    const core::project& audio_engine::redo(const std::string& id)
+    {
+        auto& entry = data(id);
+        auto model = *entry.model;
+        auto history = entry.history;
+        history.redo(model);
+        auto graph = compile_graph(model, [&entry](const std::string& source_id) {
+            return entry.buffers.at(source_id);
+        });
+        if (id == active_) transport_.set_graph(std::move(graph));
+        *entry.model = std::move(model);
+        entry.history = std::move(history);
+        return *entry.model;
     }
 
     void audio_engine::republish(const std::string& project_id)

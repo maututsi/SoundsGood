@@ -32,6 +32,30 @@ export function ProjectPage(): React.JSX.Element {
   const engineReady = engineStatus?.available === true
   const engine = useProjectEngine(projectId, project !== undefined && engineReady)
   const [dragging, setDragging] = useState(false)
+  const [selection, setSelection] = useState<{ projectId: string; id: string } | null>(null)
+  const selected = selection?.projectId === projectId ? selection.id : null
+  const selectedClip = engine.project?.tracks.flatMap((t) => t.clips).find((c) => c.id === selected)
+  const [zoom, setZoom] = useState(1)
+  const { undo, redo } = engine
+  useEffect(() => {
+    const handle = (event: KeyboardEvent): void => {
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      )
+        return
+      if (!(event.ctrlKey || event.metaKey) || event.repeat) return
+      const key = event.key.toLowerCase()
+      if (key === 'z' || key === 'y') {
+        event.preventDefault()
+        if (key === 'y' || event.shiftKey) redo()
+        else undo()
+      }
+    }
+    window.addEventListener('keydown', handle)
+    return () => window.removeEventListener('keydown', handle)
+  }, [undo, redo])
 
   // Entrar a un proyecto por su ruta también lo abre en una pestaña.
   useEffect(() => {
@@ -92,13 +116,15 @@ export function ProjectPage(): React.JSX.Element {
               label="Deshacer"
               icon={<Undo2 size={22} strokeWidth={1.5} />}
               size="lg"
-              disabled
+              disabled={!engine.project?.canUndo || engine.importing}
+              onClick={engine.undo}
             />
             <IconButton
               label="Rehacer"
               icon={<Redo2 size={22} strokeWidth={1.5} />}
               size="lg"
-              disabled
+              disabled={!engine.project?.canRedo || engine.importing}
+              onClick={engine.redo}
             />
             <Button
               variant="gradient"
@@ -133,6 +159,55 @@ export function ProjectPage(): React.JSX.Element {
         </div>
       )}
 
+      <div className={styles.tools} role="toolbar" aria-label="Edición">
+        <Button
+          disabled={!engine.project || engine.importing}
+          onClick={() =>
+            engine.execute({ type: 'add_track', name: 'Pista ' + (tracks.length + 1) })
+          }
+        >
+          Agregar pista
+        </Button>
+        <Button
+          disabled={
+            !selectedClip ||
+            engine.importing ||
+            !engine.transport ||
+            engine.transport.position <= selectedClip.timelineStart ||
+            engine.transport.position >= selectedClip.timelineStart + selectedClip.length
+          }
+          onClick={() =>
+            selectedClip &&
+            engine.execute({
+              type: 'split_clip',
+              clipId: selectedClip.id,
+              at: engine.transport?.position ?? 0
+            })
+          }
+        >
+          Cortar
+        </Button>
+        <Button
+          disabled={!selectedClip || engine.importing}
+          onClick={() =>
+            selectedClip && engine.execute({ type: 'remove_clip', clipId: selectedClip.id })
+          }
+        >
+          Borrar clip
+        </Button>
+        <label>
+          Zoom{' '}
+          <input
+            aria-label="Zoom"
+            type="range"
+            min="1"
+            max="8"
+            step="0.5"
+            value={zoom}
+            onChange={(event) => setZoom(Number(event.target.value))}
+          />
+        </label>
+      </div>
       <Card
         className={[styles.editor, dragging && styles.dragging].filter(Boolean).join(' ')}
         onDragOver={handleDragOver}
@@ -140,7 +215,15 @@ export function ProjectPage(): React.JSX.Element {
         onDrop={handleDrop}
       >
         {hasTracks && engine.project && (
-          <Timeline project={engine.project} transport={engine.transport} onSeek={engine.seek} />
+          <Timeline
+            project={engine.project}
+            transport={engine.transport}
+            onSeek={engine.seek}
+            zoom={zoom}
+            selected={selected}
+            onSelect={(id) => setSelection({ projectId, id })}
+            onExecute={engine.execute}
+          />
         )}
 
         <DropZone

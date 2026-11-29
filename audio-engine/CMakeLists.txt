@@ -72,6 +72,7 @@ set_target_properties(soundsgood-juce PROPERTIES
 # --------------------------------------------------
 
 add_library(soundsgood-core STATIC
+    src/core/commands/command_history.cpp
     src/core/model/project.cpp
 )
 
@@ -205,6 +206,7 @@ if(SOUNDSGOOD_BUILD_TESTS)
     include(Catch)
 
     add_executable(soundsgood-tests
+        tests/cpp/command_history_tests.cpp
         tests/cpp/audio_decoder_tests.cpp
         tests/cpp/engine_api_tests.cpp
         tests/cpp/graph_exchange_tests.cpp

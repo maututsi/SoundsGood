@@ -5,6 +5,7 @@
 import { vi } from 'vitest'
 
 import type {
+  EngineCommand,
   EngineBridge,
   EngineProjectState,
   EngineStatus,
@@ -42,7 +43,15 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
   function project(projectId: string): EngineProjectState {
     let state = projects.get(projectId)
     if (!state) {
-      state = { id: projectId, sampleRate: SAMPLE_RATE, length: 0, sources: [], tracks: [] }
+      state = {
+        canUndo: false,
+        canRedo: false,
+        id: projectId,
+        sampleRate: SAMPLE_RATE,
+        length: 0,
+        sources: [],
+        tracks: []
+      }
       projects.set(projectId, state)
     }
     return state
@@ -59,11 +68,14 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
     if (!/\.(wav|flac|ogg|mp3|aiff?)$/i.test(fileName)) {
       throw new Error(`No se pudo abrir ${fileName}. Usa un archivo WAV, FLAC, OGG, AIFF o MP3.`)
     }
+    histories.delete(projectId)
     const current = project(projectId)
     const length = secondsPerImport * SAMPLE_RATE
     const sourceId = `src-${++ids}`
     const next: EngineProjectState = {
       ...current,
+      canUndo: false,
+      canRedo: false,
       length: Math.max(current.length, length),
       sources: [...current.sources, { id: sourceId, fileName, length, channels: 2 }],
       tracks: [
@@ -81,7 +93,104 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
     return next
   }
 
+  const histories = new Map<string, { past: EngineProjectState[]; future: EngineProjectState[] }>()
+  function history(id: string): { past: EngineProjectState[]; future: EngineProjectState[] } {
+    if (!histories.has(id)) histories.set(id, { past: [], future: [] })
+    return histories.get(id)!
+  }
+  function publish(id: string, next: EngineProjectState): EngineProjectState {
+    next.length = Math.max(
+      0,
+      ...next.tracks.flatMap((t) => t.clips.map((c) => c.timelineStart + c.length))
+    )
+    next.canUndo = history(id).past.length > 0
+    next.canRedo = history(id).future.length > 0
+    projects.set(id, next)
+    if (transport.projectId === id)
+      update({ length: next.length, position: Math.min(transport.position, next.length) })
+    return next
+  }
   const engine: FakeEngine = {
+    execute: vi.fn(async (id: string, command: EngineCommand) => {
+      const current = project(id)
+      const next = structuredClone(current)
+      const track =
+        'trackId' in command ? next.tracks.find((t) => t.id === command.trackId) : undefined
+      const owner =
+        'clipId' in command
+          ? next.tracks.find((t) => t.clips.some((c) => c.id === command.clipId))
+          : undefined
+      const clip =
+        'clipId' in command ? owner?.clips.find((c) => c.id === command.clipId) : undefined
+      switch (command.type) {
+        case 'add_track':
+          next.tracks.push({ id: 'trk-' + ++ids, name: command.name, muted: false, clips: [] })
+          break
+        case 'remove_track':
+          next.tracks = next.tracks.filter((t) => t.id !== command.trackId)
+          break
+        case 'set_track_mute':
+          if (track) track.muted = command.muted
+          break
+        case 'remove_clip':
+          if (owner) owner.clips = owner.clips.filter((c) => c.id !== command.clipId)
+          break
+        case 'move_clip':
+          if (clip && owner && track) {
+            owner.clips = owner.clips.filter((c) => c.id !== clip.id)
+            clip.timelineStart = command.timelineStart
+            track.clips.push(clip)
+          }
+          break
+        case 'split_clip':
+          if (
+            !clip ||
+            !owner ||
+            command.at <= clip.timelineStart ||
+            command.at >= clip.timelineStart + clip.length
+          )
+            throw Error('Corte inválido')
+          {
+            const left = command.at - clip.timelineStart
+            owner.clips.push({
+              ...clip,
+              id: 'clp-' + ++ids,
+              timelineStart: command.at,
+              sourceStart: clip.sourceStart + left,
+              length: clip.length - left
+            })
+            clip.length = left
+          }
+          break
+        case 'add_clip':
+          if (track)
+            track.clips.push({
+              id: 'clp-' + ++ids,
+              sourceId: command.sourceId,
+              timelineStart: command.timelineStart,
+              sourceStart: command.sourceStart,
+              length: command.sourceEnd - command.sourceStart
+            })
+          break
+      }
+      history(id).past.push(structuredClone(current))
+      history(id).future = []
+      return publish(id, next)
+    }),
+    undo: vi.fn(async (id: string) => {
+      const h = history(id),
+        previous = h.past.pop()
+      if (!previous) return project(id)
+      h.future.push(structuredClone(project(id)))
+      return publish(id, previous)
+    }),
+    redo: vi.fn(async (id: string) => {
+      const h = history(id),
+        next = h.future.pop()
+      if (!next) return project(id)
+      h.past.push(structuredClone(project(id)))
+      return publish(id, next)
+    }),
     projects,
     getStatus: () =>
       options.status instanceof Error

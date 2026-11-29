@@ -75,6 +75,33 @@ async function main() {
     last: events[events.length - 1]
   }
 
+  const assert = require('node:assert/strict')
+  const original = addon.getProject('p1')
+  const clipId = original.tracks[0].clips[0].id
+  const split = addon.execute('p1', { type: 'split_clip', clipId, at: 48000 })
+  assert.equal(split.tracks[0].clips.length, 2)
+  assert.equal(split.canUndo, true)
+  assert.equal(addon.undo('p1').tracks[0].clips.length, 1)
+  assert.deepEqual(addon.redo('p1'), split)
+  const added = addon.execute('p1', { type: 'add_track', name: 'Otra' })
+  const trackId = added.tracks[1].id
+  const moved = addon.execute('p1', { type: 'move_clip', clipId, trackId, timelineStart: 96000 })
+  assert.equal(moved.length, 144000)
+  assert.equal(moved.tracks[1].clips[0].id, clipId)
+  assert.equal(addon.execute('p1', { type: 'set_track_mute', trackId, muted: true }).tracks[1].muted, true)
+  assert.throws(() => addon.execute('p1', { type: 'move_clip', clipId, trackId, timelineStart: NaN }))
+  assert.throws(() => addon.execute('p1', { type: 'split_clip', clipId, at: 0 }))
+  assert.throws(() => addon.execute('p1', { type: 'unknown' }))
+  const removed = addon.execute('p1', { type: 'remove_track', trackId })
+  assert.equal(removed.tracks.length, 1)
+  addon.undo('p1')
+  assert.equal(addon.getProject('p1').tracks.length, 2)
+  addon.openProject('p2', path.join(workDir, 'Segundo.sgproj'))
+  assert.equal(addon.getProject('p2').canUndo, false)
+  await addon.importFile('p1', wav)
+  assert.equal(addon.getProject('p1').canUndo, false)
+  assert.equal(addon.getProject('p1').canRedo, false)
+
   addon.shutdown()
   try {
     addon.play()

@@ -41,7 +41,25 @@ export interface EngineTrack {
   clips: EngineClip[]
 }
 
+export type EngineCommand =
+  | { type: 'add_track'; name: string }
+  | { type: 'remove_track'; trackId: string }
+  | { type: 'set_track_mute'; trackId: string; muted: boolean }
+  | {
+      type: 'add_clip'
+      trackId: string
+      sourceId: string
+      timelineStart: number
+      sourceStart: number
+      sourceEnd: number
+    }
+  | { type: 'remove_clip'; clipId: string }
+  | { type: 'move_clip'; clipId: string; trackId: string; timelineStart: number }
+  | { type: 'split_clip'; clipId: string; at: number }
+
 export interface EngineProjectState {
+  canUndo: boolean
+  canRedo: boolean
   id: string
   sampleRate: number
   length: number
@@ -63,6 +81,9 @@ export const AUDIO_EXTENSIONS = ['wav', 'flac', 'ogg', 'mp3', 'aif', 'aiff']
 
 export const ENGINE_CHANNELS = {
   status: 'engine:status',
+  execute: 'engine:execute',
+  undo: 'engine:undo',
+  redo: 'engine:redo',
   openProject: 'engine:open-project',
   importFile: 'engine:import-file',
   chooseAndImport: 'engine:choose-and-import',
@@ -76,6 +97,9 @@ export const ENGINE_CHANNELS = {
 
 /** API del motor que el preload expone en `window.engine`. */
 export interface EngineBridge {
+  execute(projectId: string, command: EngineCommand): Promise<EngineProjectState>
+  undo(projectId: string): Promise<EngineProjectState>
+  redo(projectId: string): Promise<EngineProjectState>
   getStatus(): Promise<EngineStatus>
   /** Abre el proyecto en el motor (si ya estaba abierto, regresa su estado). */
   openProject(projectId: string): Promise<EngineProjectState>

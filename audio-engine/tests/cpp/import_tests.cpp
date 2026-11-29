@@ -106,3 +106,47 @@ TEST_CASE("Cambiar de proyecto activo pausa y regresa el cursor al inicio", "[im
     REQUIRE_FALSE(state.playing);
     REQUIRE(state.position == 0);
 }
+
+
+TEST_CASE("Las ediciones publican el graph activo y mantienen historiales independientes", "[editing][api]")
+{
+    test::temp_dir dir;
+    const auto folder = dir.path.getChildFile("Edit.sgproj").getFullPathName().toStdString();
+    const auto wav = make_wav(dir.path, "edit.wav", 200);
+    audio::audio_engine engine;
+    engine.open_project("a", folder);
+    engine.add_import("a", audio::audio_engine::prepare_import(folder, wav.getFullPathName().toStdString()));
+    engine.open_project("b", folder);
+    engine.set_active_project("a");
+    const auto track_id = engine.project("a").tracks()[0].id;
+    const auto clip_id = engine.project("a").tracks()[0].clips[0].id;
+    engine.execute("a", core::split_clip{clip_id, 73});
+    REQUIRE(engine.project("a").tracks()[0].clips.size() == 2);
+    REQUIRE(engine.history("a").can_undo());
+    REQUIRE_FALSE(engine.history("b").can_undo());
+    engine.execute("a", core::move_clip{clip_id, track_id, 300});
+    REQUIRE(engine.playback().snapshot().length == 373);
+    engine.undo("a");
+    REQUIRE(engine.playback().snapshot().length == 200);
+    engine.redo("a");
+    REQUIRE(engine.playback().snapshot().length == 373);
+    engine.execute("b", core::add_track{"Inactiva"});
+    REQUIRE(engine.playback().snapshot().length == 373);
+    engine.execute("a", core::set_track_mute{track_id, true});
+    engine.playback().seek(0);
+    engine.playback().play();
+    juce::AudioBuffer<float> out(2, 32);
+    out.clear();
+    engine.playback().getNextAudioBlock(juce::AudioSourceChannelInfo(&out, 0, 32));
+    REQUIRE(out.getMagnitude(0, 32) == 0.0f);
+    engine.undo("a");
+    engine.playback().seek(0);
+    engine.playback().getNextAudioBlock(juce::AudioSourceChannelInfo(&out, 0, 32));
+    REQUIRE(engine.project("a").tracks()[0].muted == false);
+    engine.playback().seek(80);
+    engine.playback().getNextAudioBlock(juce::AudioSourceChannelInfo(&out, 0, 32));
+    REQUIRE(out.getMagnitude(0, 32) > 0.0f);
+    engine.add_import("a", audio::audio_engine::prepare_import(folder, wav.getFullPathName().toStdString()));
+    REQUIRE_FALSE(engine.history("a").can_undo());
+    REQUIRE_FALSE(engine.history("a").can_redo());
+}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "core/commands/command_history.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -61,6 +62,7 @@ namespace soundsgood::api
         std::int64_t length = 0;
         std::vector<source_state> sources;
         std::vector<track_state> tracks;
+        bool can_undo = false, can_redo = false;
     };
 
     struct transport_state
@@ -102,6 +104,9 @@ namespace soundsgood::api
 
         project_state open_project(const std::string& project_id, const std::string& folder);
         project_state project(const std::string& project_id) const;
+        project_state execute(const std::string& id, core::edit operation);
+        project_state undo(const std::string& id);
+        project_state redo(const std::string& id);
         std::string project_folder(const std::string& project_id) const;
 
         /** Copia y decodifica el archivo. Tarda: va en un hilo de trabajo. */

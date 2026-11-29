@@ -2,6 +2,7 @@
 // No depende de Electron para poder probarse con Vitest.
 
 import type {
+  EngineCommand,
   EngineOutput,
   EngineProjectState,
   EngineStatus,
@@ -11,6 +12,9 @@ import type {
 
 /** Funciones que exporta soundsgood-addon.node. */
 export interface EngineAddon {
+  execute(projectId: string, command: EngineCommand): EngineProjectState
+  undo(projectId: string): EngineProjectState
+  redo(projectId: string): EngineProjectState
   getVersion(): EngineVersion
   startOutput(forceVirtual: boolean): EngineOutput
   openProject(projectId: string, folder: string): EngineProjectState

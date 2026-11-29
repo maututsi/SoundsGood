@@ -10,6 +10,9 @@ import {
 } from '../shared/projects'
 
 const engine: EngineBridge = {
+  execute: (id, command) => ipcRenderer.invoke(ENGINE_CHANNELS.execute, id, command),
+  undo: (id) => ipcRenderer.invoke(ENGINE_CHANNELS.undo, id),
+  redo: (id) => ipcRenderer.invoke(ENGINE_CHANNELS.redo, id),
   getStatus: () => ipcRenderer.invoke(ENGINE_CHANNELS.status),
   openProject: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.openProject, projectId),
   importFile: (projectId, path) => ipcRenderer.invoke(ENGINE_CHANNELS.importFile, projectId, path),

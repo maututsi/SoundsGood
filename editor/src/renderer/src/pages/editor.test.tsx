@@ -1,7 +1,7 @@
 // Pruebas de la etapa 3: importar audios a un proyecto, dibujarlos en la línea
 // de tiempo y controlar la reproducción (con el motor falso de test/fake-engine).
 
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { renderApp } from '../test/render-app'
@@ -148,7 +148,7 @@ describe('reproducción', () => {
   it('un clic en la regla mueve el cursor a ese tiempo', async () => {
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
       configurable: true,
-      get: () => 600
+      get: () => 672
     })
     const { engine } = await withImportedAudio()
 
@@ -167,5 +167,69 @@ describe('reproducción', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Inicio' }))
 
     await waitFor(() => expect(engine.pause).toHaveBeenCalled())
+  })
+})
+
+describe('edición de la etapa 4', () => {
+  it('corta en el cursor y deshace/rehace con botones y teclado', async () => {
+    const { engine } = await withImportedAudio()
+    fireEvent.click(screen.getByTestId('clip'))
+    act(() => engine.emit({ position: 48000 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cortar' }))
+    await waitFor(() => expect(screen.getAllByTestId('clip')).toHaveLength(2))
+    expect(engine.execute).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ type: 'split_clip', at: 48000 })
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+    await waitFor(() => expect(screen.getAllByTestId('clip')).toHaveLength(1))
+    fireEvent.keyDown(window, { key: 'y', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('clip')).toHaveLength(2))
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('clip')).toHaveLength(1))
+  })
+
+  it('silencia, borra y recupera un clip; agrega y elimina una pista', async () => {
+    await withImportedAudio()
+    const mute = screen.getByRole('button', { name: 'Silenciar entrevista.wav' })
+    fireEvent.click(mute)
+    await waitFor(() => expect(mute).toHaveAttribute('aria-pressed', 'true'))
+    fireEvent.click(screen.getByTestId('clip'))
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar clip' }))
+    await waitFor(() => expect(screen.queryByTestId('clip')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+    await screen.findByTestId('clip')
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar pista' }))
+    await screen.findByRole('group', { name: 'Pista Pista 2' })
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar pista Pista 2' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Pista Pista 2' })).not.toBeInTheDocument()
+    )
+  })
+
+  it('mueve un clip entre pistas con zoom sin importar archivos', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 972 })
+    const { engine } = await withImportedAudio()
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar pista' }))
+    const lane = await screen.findByRole('group', { name: 'Pista Pista 2' })
+    fireEvent.change(screen.getByRole('slider', { name: 'Zoom' }), { target: { value: '2' } })
+    const id = engine.projects.get('p1')!.tracks[0].clips[0].id
+    const drop = createEvent.drop(lane, {
+      clientX: 120,
+      dataTransfer: {
+        getData: () => JSON.stringify({ id, offset: 0 }),
+        types: ['application/x-soundsgood-clip']
+      }
+    })
+    Object.defineProperty(drop, 'clientX', { value: 120 })
+    fireEvent(lane, drop)
+    await waitFor(() => expect(within(lane).getAllByTestId('clip')).toHaveLength(1))
+    expect(engine.execute).toHaveBeenLastCalledWith(
+      'p1',
+      expect.objectContaining({ type: 'move_clip', timelineStart: 96000 })
+    )
+    expect(
+      within(screen.getByRole('group', { name: 'Pista entrevista.wav' })).queryByTestId('clip')
+    ).not.toBeInTheDocument()
   })
 })

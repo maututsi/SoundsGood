@@ -64,6 +64,9 @@ export function registerEngine(projects: ProjectsService): EngineService {
     }
   })
 
+  ipcMain.handle(ENGINE_CHANNELS.execute, (_event, id, command) => controller.execute(id, command))
+  ipcMain.handle(ENGINE_CHANNELS.undo, (_event, id) => controller.undo(id))
+  ipcMain.handle(ENGINE_CHANNELS.redo, (_event, id) => controller.redo(id))
   ipcMain.handle(ENGINE_CHANNELS.status, () => service.status())
   ipcMain.handle(ENGINE_CHANNELS.openProject, (_event, projectId: string) =>
     controller.openProject(projectId)
