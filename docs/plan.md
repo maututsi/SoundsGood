@@ -193,7 +193,7 @@ Detalles en [herramientas-etapa-7.md](herramientas-etapa-7.md).
 
 | # | Paso | Prueba |
 |---|---|---|
-| 7.1 | Diseñar los paneles de cada herramienta (no están en los mockups) | — |
+| 7.1 | ✅ Barra de íconos como en el mockup "Proyecto en curso" y un panel flotante por herramienta (los paneles no están en los mockups; usan el estilo de la app) | ✅ Vitest: `editor.test.tsx` (una herramienta a la vez, solo con clip, Escape, X). Playwright: `herramientas` |
 | 7.2 | `clip_processor`: ganancia en dB | Catch2: +6 dB ≈ ×2 de amplitud, con tolerancia |
 | 7.3 | Fades de entrada y salida (lineal y curva) | Catch2: valores de las muestras en el inicio, la mitad y el final del fade |
 | 7.4 | Velocidad 0.5×–2× sin cambiar el tono, con SoundTouch (D3) | Catch2: a 2× la duración es la mitad, la posición en la línea de tiempo se mantiene y la frecuencia de un seno no cambia |

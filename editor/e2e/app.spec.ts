@@ -490,6 +490,15 @@ test('pestañas: cada proyecto conserva su estado y solo suena el activo', async
   await expect(window.getByTestId('transport-position')).toHaveText(/^0:0[12]$/)
 })
 
+/** Abre una herramienta de la barra de íconos si está cerrada. */
+async function openTool(name: string): Promise<void> {
+  const button = window.getByRole('toolbar', { name: 'Herramientas' }).getByRole('button', {
+    name,
+    exact: true
+  })
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+}
+
 test('herramientas: volumen, fades y efectos se deshacen y se guardan al reabrir', async () => {
   const wav = join(sandbox.userData, '..', 'herramientas.wav')
   writeWav(wav, 3)
@@ -498,6 +507,7 @@ test('herramientas: volumen, fades y efectos se deshacen y se guardan al reabrir
   await window.getByRole('button', { name: 'Elige un sonido' }).click()
   await window.getByRole('button', { name: 'Abrir desde tu computadora…' }).click()
   await window.getByTestId('clip').click()
+  await openTool('Volumen')
   await window.getByLabel('Volumen (dB)').fill('-6')
   await window.getByRole('button', { name: 'Aplicar volumen', exact: true }).click()
   await expect(window.getByTestId('save-status')).toHaveText('Cambios sin guardar')
@@ -505,10 +515,12 @@ test('herramientas: volumen, fades y efectos se deshacen y se guardan al reabrir
   await expect(window.getByLabel('Volumen (dB)')).toHaveValue('0')
   await window.getByRole('button', { name: 'Rehacer', exact: true }).click()
   await expect(window.getByLabel('Volumen (dB)')).toHaveValue('-6')
+  await openTool('Desvanecer')
   await window.getByLabel('Entrada (s)').fill('0.5')
   await window.getByLabel('Salida (s)').fill('1')
   await window.getByLabel('Curva').selectOption('smooth')
   await window.getByRole('button', { name: 'Aplicar desvanecimientos', exact: true }).click()
+  await openTool('Efectos')
   await window.getByLabel('Eco (%)').fill('50')
   await window.getByLabel('Reverberación (%)').fill('40')
   await window.getByRole('button', { name: 'Aplicar efectos', exact: true }).click()
@@ -517,9 +529,13 @@ test('herramientas: volumen, fades y efectos se deshacen y se guardan al reabrir
   await expect(window.getByLabel('Eco (%)')).toHaveValue('0')
   await window.getByRole('button', { name: 'Rehacer', exact: true }).click()
   await expect(window.getByLabel('Eco (%)')).toHaveValue('50')
+  await openTool('Velocidad')
   await window.getByLabel('Velocidad (×)').fill('2')
   await window.getByRole('button', { name: 'Aplicar velocidad', exact: true }).click()
+  await expect(window.getByLabel('Velocidad (×)')).toHaveValue('2')
+  await openTool('Desvanecer')
   await expect(window.getByLabel('Salida (s)')).toHaveValue('0.5')
+  await openTool('Velocidad')
   await window.getByRole('button', { name: 'Deshacer', exact: true }).click()
   await expect(window.getByLabel('Velocidad (×)')).toHaveValue('1')
   await window.getByRole('button', { name: 'Rehacer', exact: true }).click()
@@ -528,14 +544,16 @@ test('herramientas: volumen, fades y efectos se deshacen y se guardan al reabrir
   await menu().getByRole('link', { name: 'Proyectos', exact: true }).click()
   await window.getByRole('button', { name: 'Abrir Proyecto sin título' }).click()
   await window.getByTestId('clip').click()
+  await openTool('Volumen')
   await expect(window.getByLabel('Volumen (dB)')).toHaveValue('-6')
+  await openTool('Desvanecer')
   await expect(window.getByLabel('Entrada (s)')).toHaveValue('0.25')
   await expect(window.getByLabel('Salida (s)')).toHaveValue('0.5')
   await expect(window.getByLabel('Curva')).toHaveValue('smooth')
+  await openTool('Efectos')
   await expect(window.getByLabel('Eco (%)')).toHaveValue('50')
   await expect(window.getByLabel('Reverberación (%)')).toHaveValue('40')
+  await window.screenshot({ path: 'test-results/herramientas-etapa7.png' })
+  await openTool('Velocidad')
   await expect(window.getByLabel('Velocidad (×)')).toHaveValue('2')
-  await window
-    .getByRole('region', { name: 'Herramientas del clip' })
-    .screenshot({ path: 'test-results/herramientas-etapa7.png' })
 })

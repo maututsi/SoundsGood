@@ -2,7 +2,12 @@
 
 ## Comportamiento
 
-El panel aparece debajo de la línea de tiempo al seleccionar un clip. Cada
+Las herramientas están en la barra de íconos del mockup "Proyecto en curso"
+(Cortar, Volumen, Desvanecer, Efectos y Velocidad). Cortar actúa en el cursor;
+las otras cuatro se activan al seleccionar un clip y abren su panel flotando
+debajo de su botón, una a la vez. El panel se cierra con el mismo botón, con su
+X o con Escape (el foco regresa al botón). Agregar pista, Borrar clip y el zoom
+quedan debajo de la línea de tiempo, donde el mockup pone el zoom. Cada
 herramienta tiene Aplicar y Restablecer; cada confirmación crea una entrada en
 el historial. No se modifica la fuente original.
 

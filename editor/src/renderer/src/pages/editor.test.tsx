@@ -16,6 +16,12 @@ async function browse(): Promise<void> {
 }
 const position = (): HTMLElement => screen.getByTestId('transport-position')
 
+/** Abre una herramienta de la barra (Volumen, Desvanecer, Efectos, Velocidad) si está cerrada. */
+function openTool(name: string): void {
+  const button = screen.getByRole('button', { name })
+  if (button.getAttribute('aria-expanded') !== 'true') fireEvent.click(button)
+}
+
 async function withImportedAudio(): Promise<ReturnType<typeof renderApp>> {
   const result = renderApp({ route: '/proyecto/p1', chosenFiles: ['C:\\Audio\\entrevista.wav'] })
   await waitFor(() => expect(choose()).toBeEnabled())
@@ -244,9 +250,11 @@ describe('edición de la etapa 4', () => {
 it('aplica volumen y fades al clip seleccionado y permite deshacerlos', async () => {
   const { engine } = await withImportedAudio()
   fireEvent.click(screen.getByTestId('clip'))
+  openTool('Volumen')
   fireEvent.change(screen.getByLabelText('Volumen (dB)'), { target: { value: '-6' } })
   fireEvent.click(screen.getByRole('button', { name: 'Aplicar volumen' }))
   await waitFor(() => expect(engine.projects.get('p1')!.tracks[0].clips[0].gainDb).toBe(-6))
+  openTool('Desvanecer')
   fireEvent.change(screen.getByLabelText('Entrada (s)'), { target: { value: '0.5' } })
   fireEvent.change(screen.getByLabelText('Salida (s)'), { target: { value: '1' } })
   fireEvent.change(screen.getByLabelText('Curva'), { target: { value: 'smooth' } })
@@ -254,6 +262,7 @@ it('aplica volumen y fades al clip seleccionado y permite deshacerlos', async ()
   await waitFor(() => expect(engine.projects.get('p1')!.tracks[0].clips[0].fadeIn).toBe(24000))
   fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
   await waitFor(() => expect(screen.getByLabelText('Entrada (s)')).toHaveValue(0))
+  openTool('Volumen')
   expect(screen.getByLabelText('Volumen (dB)')).toHaveValue(-6)
   fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
   await waitFor(() => expect(screen.getByLabelText('Volumen (dB)')).toHaveValue(0))
@@ -263,6 +272,7 @@ it('libera las herramientas tras un error del motor y permite reintentar', async
   const { engine } = await withImportedAudio()
   fireEvent.click(screen.getByTestId('clip'))
   vi.mocked(engine.execute).mockRejectedValueOnce(new Error('No se pudo procesar el clip'))
+  openTool('Volumen')
   fireEvent.change(screen.getByLabelText('Volumen (dB)'), { target: { value: '-6' } })
   fireEvent.click(screen.getByRole('button', { name: 'Aplicar volumen' }))
   expect(await screen.findByText('No se pudo procesar el clip')).toBeInTheDocument()
@@ -284,6 +294,7 @@ it('una edición pendiente de otra pestaña no reemplaza el proyecto visible', a
     return original(id, command)
   })
   fireEvent.click(screen.getByTestId('clip'))
+  openTool('Volumen')
   fireEvent.change(screen.getByLabelText('Volumen (dB)'), { target: { value: '-6' } })
   fireEvent.click(screen.getByRole('button', { name: 'Aplicar volumen' }))
   expect(await screen.findByText('Procesando clip…')).toBeInTheDocument()
@@ -309,6 +320,7 @@ describe('herramientas de la etapa 7', () => {
     fireEvent.click(screen.getByTestId('clip'))
     const clipId = firstClip(engine).id
 
+    openTool('Efectos')
     fireEvent.change(screen.getByLabelText('Eco (%)'), { target: { value: '50' } })
     fireEvent.change(screen.getByLabelText('Reverberación (%)'), { target: { value: '40' } })
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar efectos' }))
@@ -336,6 +348,7 @@ describe('herramientas de la etapa 7', () => {
     fireEvent.click(screen.getByTestId('clip'))
     const before = firstClip(engine)
 
+    openTool('Velocidad')
     fireEvent.change(screen.getByLabelText('Velocidad (×)'), { target: { value: '2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar velocidad' }))
 
@@ -360,6 +373,7 @@ describe('herramientas de la etapa 7', () => {
     const { engine } = await withImportedAudio()
     fireEvent.click(screen.getByTestId('clip'))
 
+    openTool('Desvanecer')
     fireEvent.change(screen.getByLabelText('Entrada (s)'), { target: { value: '0.25' } })
     fireEvent.change(screen.getByLabelText('Salida (s)'), { target: { value: '0.1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar desvanecimientos' }))
@@ -380,11 +394,37 @@ describe('herramientas de la etapa 7', () => {
     expect(firstClip(engine).fadeOut).toBe(0)
   })
 
-  it('sin clip seleccionado no aparece el panel de herramientas', async () => {
+  it('la barra abre una herramienta a la vez y solo con un clip seleccionado', async () => {
     await withImportedAudio()
-    expect(screen.queryByRole('region', { name: 'Herramientas del clip' })).not.toBeInTheDocument()
+    const volume = screen.getByRole('button', { name: 'Volumen' })
+    expect(volume).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cortar' })).toBeDisabled()
+
     fireEvent.click(screen.getByTestId('clip'))
-    expect(screen.getByRole('region', { name: 'Herramientas del clip' })).toBeInTheDocument()
+    expect(volume).toBeEnabled()
+    expect(volume).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(volume)
+    expect(volume).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('region', { name: 'Volumen del clip' })).toBeInTheDocument()
+
+    // Abrir otra cierra la anterior.
+    const effects = screen.getByRole('button', { name: 'Efectos' })
+    fireEvent.click(effects)
+    expect(screen.queryByRole('region', { name: 'Volumen del clip' })).not.toBeInTheDocument()
+    const panel = screen.getByRole('region', { name: 'Efectos del clip' })
+
+    // Escape cierra y regresa el foco al botón de la barra.
+    fireEvent.keyDown(within(panel).getByLabelText('Eco (%)'), { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: 'Efectos del clip' })).not.toBeInTheDocument()
+    expect(effects).toHaveFocus()
+
+    // El mismo botón y la X también la cierran.
+    fireEvent.click(screen.getByRole('button', { name: 'Velocidad' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Velocidad' }))
+    expect(screen.queryByRole('region', { name: 'Velocidad del clip' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Desvanecer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar desvanecer' }))
+    expect(screen.queryByRole('region', { name: 'Desvanecer del clip' })).not.toBeInTheDocument()
   })
 
   it('Ctrl+Y justo después de Ctrl+Z no se pierde mientras se vuelve a leer la lista de proyectos', async () => {

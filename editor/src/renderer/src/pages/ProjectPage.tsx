@@ -3,7 +3,8 @@ import { useEffect, useState, type DragEvent } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { Timeline } from '../components/editor/Timeline'
-import { ClipTools } from '../components/editor/ClipTools'
+import type { ClipTool } from '../components/editor/clip-tools'
+import { EditToolbar } from '../components/editor/EditToolbar'
 import { TransportBar } from '../components/editor/TransportBar'
 import { PageHeader } from '../components/layout/PageHeader'
 import { RecordDialog } from '../components/recording/RecordDialog'
@@ -44,6 +45,9 @@ export function ProjectPage(): React.JSX.Element {
   const setZoom = (value: number): void =>
     setZooms((current) => ({ ...current, [projectId]: value }))
   const [dialog, setDialog] = useState<'record' | 'sounds' | null>(null)
+  // Herramienta abierta en la barra (una a la vez, de esta pestaña).
+  const [tool, setTool] = useState<{ projectId: string; tool: ClipTool } | null>(null)
+  const openTool = tool?.projectId === projectId ? tool.tool : null
   const { undo, redo, save } = engine
   useEffect(() => {
     const handle = (event: KeyboardEvent): void => {
@@ -192,24 +196,19 @@ export function ProjectPage(): React.JSX.Element {
         </div>
       )}
 
-      <div className={styles.tools} role="toolbar" aria-label="Edición">
-        <Button
-          disabled={!engine.project || engine.importing || engine.processing}
-          onClick={() =>
-            engine.execute({ type: 'add_track', name: 'Pista ' + (tracks.length + 1) })
+      <div className={styles.tools}>
+        <EditToolbar
+          clip={selectedClip}
+          sampleRate={engine.project?.sampleRate ?? 48000}
+          busy={engine.importing || engine.processing}
+          processing={engine.processing}
+          canCut={
+            selectedClip !== undefined &&
+            engine.transport !== null &&
+            engine.transport.position > selectedClip.timelineStart &&
+            engine.transport.position < selectedClip.timelineStart + selectedClip.length
           }
-        >
-          Agregar pista
-        </Button>
-        <Button
-          disabled={
-            !selectedClip ||
-            engine.importing ||
-            !engine.transport ||
-            engine.transport.position <= selectedClip.timelineStart ||
-            engine.transport.position >= selectedClip.timelineStart + selectedClip.length
-          }
-          onClick={() =>
+          onCut={() =>
             selectedClip &&
             engine.execute({
               type: 'split_clip',
@@ -217,29 +216,10 @@ export function ProjectPage(): React.JSX.Element {
               at: engine.transport?.position ?? 0
             })
           }
-        >
-          Cortar
-        </Button>
-        <Button
-          disabled={!selectedClip || engine.importing || engine.processing}
-          onClick={() =>
-            selectedClip && engine.execute({ type: 'remove_clip', clipId: selectedClip.id })
-          }
-        >
-          Borrar clip
-        </Button>
-        <label>
-          Zoom{' '}
-          <input
-            aria-label="Zoom"
-            type="range"
-            min="1"
-            max="8"
-            step="0.5"
-            value={zoom}
-            onChange={(event) => setZoom(Number(event.target.value))}
-          />
-        </label>
+          open={openTool}
+          onOpenChange={(next) => setTool(next && { projectId, tool: next })}
+          execute={engine.execute}
+        />
       </div>
       <Card
         className={[styles.editor, dragging && styles.dragging].filter(Boolean).join(' ')}
@@ -284,18 +264,40 @@ export function ProjectPage(): React.JSX.Element {
             </Button>
           </div>
         </DropZone>
+        <div className={styles.secondary} role="toolbar" aria-label="Pistas y vista">
+          <Button
+            size="sm"
+            disabled={!engine.project || engine.importing || engine.processing}
+            onClick={() =>
+              engine.execute({ type: 'add_track', name: 'Pista ' + (tracks.length + 1) })
+            }
+          >
+            Agregar pista
+          </Button>
+          <Button
+            size="sm"
+            disabled={!selectedClip || engine.importing || engine.processing}
+            onClick={() =>
+              selectedClip && engine.execute({ type: 'remove_clip', clipId: selectedClip.id })
+            }
+          >
+            Borrar clip
+          </Button>
+          <label className={styles.zoom}>
+            Zoom
+            <input
+              aria-label="Zoom"
+              type="range"
+              min="1"
+              max="8"
+              step="0.5"
+              value={zoom}
+              onChange={(event) => setZoom(Number(event.target.value))}
+            />
+          </label>
+        </div>
       </Card>
 
-      {engine.processing && <p role="status">Procesando clip…</p>}
-      {selectedClip && engine.project && (
-        <ClipTools
-          key={`${projectId}:${selectedClip.id}:${selectedClip.gainDb}:${selectedClip.fadeIn}:${selectedClip.fadeOut}:${selectedClip.smoothFades}:${selectedClip.echo}:${selectedClip.reverb}:${selectedClip.speed}`}
-          clip={selectedClip}
-          sampleRate={engine.project.sampleRate}
-          disabled={engine.importing || engine.processing}
-          execute={engine.execute}
-        />
-      )}
       {hasTracks && (
         <TransportBar
           transport={engine.transport}

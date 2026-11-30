@@ -1,43 +1,93 @@
+/* Panel de una herramienta, debajo de su botón en la barra. */
 .panel {
-  margin: 16px 0;
-  padding: 16px;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.6);
+  width: 320px;
+  background: var(--surface-glass-strong);
+  box-shadow: var(--shadow-modal);
 }
-.panel h3 {
-  margin: 0 0 12px;
-}
-.tools {
+
+.header {
   display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
 }
-.tools form {
-  flex: 1 1 250px;
-}
-.tools fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
-  border: 0;
-  padding: 0;
-}
-.tools legend {
-  margin-bottom: 8px;
+
+.title {
+  margin: 0;
+  font-size: var(--text-lg);
   font-weight: 600;
 }
-.tools label {
+
+.fields {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
-.tools input,
-.tools select {
-  max-width: 150px;
-  padding: 6px;
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--color-text);
   font: inherit;
+  font-size: var(--text-md);
+}
+
+.field .input {
+  width: 120px;
+}
+
+.input:focus-visible,
+.slider:focus-visible {
+  outline: 2px solid var(--color-lilac);
+  outline-offset: 1px;
+}
+
+.slider {
+  width: 100%;
+  accent-color: var(--color-ink-soft);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.fields:disabled {
+  opacity: 0.6;
 }
