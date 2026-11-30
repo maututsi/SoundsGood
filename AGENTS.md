@@ -8,10 +8,9 @@ Sin atribución IA en los commits.
 
 ## Pull requests
 
-- Todo cambio entra a `development` (y a `main`) **solo por pull request**. No se hace push ni merge directo a esas ramas, aunque GitHub lo permita (el repo no tiene protección de ramas).
-- Antes de integrar un PR:
-  - CI (`Pruebas`) tiene que estar en verde en el PR.
-  - Otra persona del equipo lo revisa y lo aprueba; nadie integra su propio PR sin esa aprobación.
+- Todo cambio entra a `development` (y a `main`) **solo por pull request**. No se hace push ni merge directo a esas ramas, aunque GitHub lo permita (el repo no tiene protección de ramas). Así cada cambio queda registrado y, si hace falta, se puede revisar.
+- El autor puede integrar su propio PR cuando CI (`Pruebas`) esté en verde. No hace falta aprobación de otra persona.
+- Si el cambio necesita revisión (por ejemplo, toca el motor, el formato de `project.json` o algo que use otra persona), el autor la pide en el PR y espera a que lo revisen antes de integrarlo.
 - Un PR por etapa o por cambio, no varias etapas juntas. Si una etapa depende de otra que aún no entra, se espera a que entre o se abre el PR contra la rama de la anterior.
 - La descripción del PR dice qué cambia y cómo se probó.
 
