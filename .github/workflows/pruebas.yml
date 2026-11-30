@@ -1,11 +1,26 @@
-# Compila el motor y corre todas las pruebas (C++, addon, editor y punta a punta)
-# en cada push y en cada pull request hacia development o main.
+# Compila el motor y corre todas las pruebas (C++, addon, editor y punta a punta).
+#
+# Corre una sola vez por cambio:
+# - En cada pull request hacia development o main (y en cada push nuevo al PR).
+# - Al integrar en development o main (el push del merge).
+# Un push a otra rama sin PR no corre CI; abre el PR para que corra.
+#
+# No corre si todos los archivos que cambian son documentación (.md, docs/, mockups/).
 name: Pruebas
 
 on:
   push:
+    branches: [development, main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'mockups/**'
   pull_request:
     branches: [development, main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'mockups/**'
 
 # Si llega un push nuevo a la misma rama, cancela la corrida anterior.
 concurrency:

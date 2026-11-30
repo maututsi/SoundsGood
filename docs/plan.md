@@ -37,7 +37,7 @@ Archivos de audio de prueba: `test-fixtures/` en la raíz, con audios cortos y d
 | 0.4 | ✅ Vitest (proyectos `main` y `renderer`) y Playwright en `editor/` | ✅ Playwright: `e2e/app.spec.ts` abre la app y ve la versión que regresa el motor |
 | 0.5 | ✅ Catch2 v3.16.1 como submódulo y target `soundsgood-tests` con CTest. Se compila con `/utf-8` y un manifiesto UTF-8 para que los nombres de prueba en español funcionen | ✅ `tests/cpp/engine_api_tests.cpp` |
 | 0.6 | ✅ El CLI solo se compila con `SOUNDSGOOD_BUILD_CLI=ON`; README del motor y del editor actualizados | ✅ Lo cubre 0.5 (el build sigue pasando) |
-| 0.7 | ✅ GitHub Actions (`.github/workflows/pruebas.yml`) en `windows-latest`: compila y corre todas las pruebas en cada push y en cada PR hacia main | La propia corrida del workflow (pendiente de verla en GitHub) |
+| 0.7 | ✅ GitHub Actions (`.github/workflows/pruebas.yml`) en `windows-latest`: compila y corre todas las pruebas en cada PR hacia `development` o `main` y al integrar en ellas (no corre si el cambio es solo documentación) | ✅ La propia corrida del workflow |
 
 **Terminada cuando:** `npm run dev` abre la app mostrando un dato que viene de C++ y todas las pruebas pasan.
 
