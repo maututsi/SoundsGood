@@ -5,6 +5,8 @@ import { join } from 'node:path'
 
 import { AUDIO_EXTENSIONS, ENGINE_CHANNELS } from '../../shared/engine'
 import type { ExportFolder, ExportFormat, ExportRequest } from '../../shared/export'
+import type { Language } from '../../shared/projects'
+import { dialogTexts } from '../dialog-texts'
 import { prepareExportPath } from '../export/export-files'
 import type { ProjectsService } from '../projects/projects-service'
 import { saveFolderLabel } from '../settings/settings-service'
@@ -31,6 +33,8 @@ export interface ExportPlaces {
   documentsDir: string
   /** Salida y micrófono guardados en la configuración. */
   savedDevices: () => Promise<SavedDevices>
+  /** Idioma de Configuración, para los títulos de los diálogos. */
+  language: () => Language
 }
 
 export function registerEngine(projects: ProjectsService, places: ExportPlaces): EngineService {
@@ -90,7 +94,7 @@ export function registerEngine(projects: ProjectsService, places: ExportPlaces):
     chooseAudioFiles: async () => {
       const window = BrowserWindow.getFocusedWindow()
       const options: Electron.OpenDialogOptions = {
-        title: 'Elige uno o más audios',
+        title: dialogTexts(places.language()).chooseAudio,
         properties: ['openFile', 'multiSelections'],
         filters: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS }]
       }
@@ -182,7 +186,7 @@ export function registerEngine(projects: ProjectsService, places: ExportPlaces):
   ipcMain.handle(ENGINE_CHANNELS.chooseExportFolder, async (event, current: string) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = {
-      title: 'Elige dónde guardar el audio',
+      title: dialogTexts(places.language()).chooseExportFolder,
       defaultPath: current || places.saveFolder(),
       properties: ['openDirectory', 'createDirectory']
     }

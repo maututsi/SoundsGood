@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { dialogTexts } from '../dialog-texts'
 import { createSettingsService, saveFolderLabel } from './settings-service'
 
 let dir: string
@@ -74,6 +75,17 @@ describe('settings', () => {
 
     await writeFile(file, JSON.stringify({ outputDevice: 3, inputDevice: null }))
     expect((await create().get()).settings).toMatchObject({ outputDevice: '', inputDevice: '' })
+  })
+
+  it('acepta español e inglés y lo demás lo ignora; language() lo da sin leer el disco', async () => {
+    const service = create()
+    expect(service.language()).toBe('es-MX')
+    await service.update({ language: 'en' })
+    expect(service.language()).toBe('en')
+    expect(dialogTexts(service.language()).chooseAudio).toBe('Choose one or more audio files')
+
+    await writeFile(file, JSON.stringify({ language: 'fr' }))
+    expect((await create().get()).settings.language).toBe('es-MX')
   })
 
   it('con un archivo dañado arranca con los valores por defecto', async () => {

@@ -26,6 +26,8 @@ export interface SettingsService {
   setSaveFolder(folder: string): Promise<SettingsState>
   /** Carpeta de guardado actual, sin leer el disco (se carga en la primera lectura). */
   saveFolder(): string
+  /** Idioma actual, sin leer el disco. */
+  language(): Language
 }
 
 const APPEARANCES: Appearance[] = ['light', 'dark', 'auto']
@@ -112,6 +114,10 @@ export function createSettingsService(options: SettingsServiceOptions): Settings
 
     saveFolder() {
       return (current ?? defaults).saveFolder
+    },
+
+    language() {
+      return (current ?? defaults).language
     }
   }
 }

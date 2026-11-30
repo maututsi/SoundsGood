@@ -83,7 +83,8 @@ app.whenReady().then(async () => {
   registerEngine(projects, {
     saveFolder: () => settings.saveFolder(),
     documentsDir,
-    savedDevices: async () => (await settings.get()).settings
+    savedDevices: async () => (await settings.get()).settings,
+    language: () => settings.language()
   })
   await registerAccount()
 

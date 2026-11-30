@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { PROJECTS_CHANNELS, SETTINGS_CHANNELS, type SettingsUpdate } from '../../shared/projects'
 import { createProjectsService, type ProjectsService } from '../projects/projects-service'
 import { createSettingsService, type SettingsService } from '../settings/settings-service'
+import { dialogTexts } from '../dialog-texts'
 import { themeSource } from '../window/appearance'
 
 /**
@@ -62,7 +63,7 @@ export async function registerData(): Promise<{
   ipcMain.handle(SETTINGS_CHANNELS.chooseSaveFolder, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = {
-      title: 'Elige dónde guardar tus proyectos',
+      title: dialogTexts(settings.language()).chooseSaveFolder,
       defaultPath: settings.saveFolder(),
       properties: ['openDirectory', 'createDirectory']
     }

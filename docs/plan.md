@@ -292,6 +292,6 @@ Cómo quedó:
 | D2 | Tipografías: Space Grotesk (títulos) e Inter (texto). Colores, medidas y tamaños se sacaron de los PNG de los mockups (`styles/tokens.css`) | ✅ Decidido; ajustar si Figma tiene valores distintos |
 | D3 | Velocidad sin cambiar el tono con SoundTouch (LGPL, enlazada como DLL), procesando el clip en segundo plano cuando cambia la velocidad | ✅ Decidido |
 | D4 | Lista de efectos y si se aplican por clip o por pista | Decidido: eco y reverberación por clip |
-| D5 | Pantallas sin diseño: paneles de herramientas, inicio de sesión, tema oscuro, filtro, pestañas Audio y micrófono / Mi cuenta / Atajos. (El menú "…" y el diálogo de renombrar ya se hicieron con el estilo de la app en la etapa 2) | Diseñar antes de su etapa |
-| D6 | Idiomas que se soportan además de español | Por decidir |
+| D5 | Pantallas sin diseño: paneles de herramientas, inicio de sesión, tema oscuro, filtro, pestañas Audio y micrófono / Mi cuenta / Atajos. (El menú "…" y el diálogo de renombrar ya se hicieron con el estilo de la app en la etapa 2) | Tema oscuro, Audio y micrófono y Atajos se hicieron en la etapa 10 con el estilo de la app (paleta oscura propia); ajustar cuando haya diseño |
+| D6 | Idiomas que se soportan además de español | ✅ Decidido: español (México) e inglés |
 | D7 | Licencia del proyecto: JUCE 9 es AGPLv3 o comercial. Si se distribuye la app con la licencia AGPL, el código de Sounds Good tiene que publicarse bajo AGPLv3 | Tenerlo en cuenta si la app se distribuye |
