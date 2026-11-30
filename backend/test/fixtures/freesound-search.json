@@ -1,0 +1,65 @@
+{
+  "count": 5,
+  "next": "https://freesound.org/apiv2/search/?page=2",
+  "previous": null,
+  "results": [
+    {
+      "id": 1001,
+      "name": "Lluvia suave.wav",
+      "username": "ana_sonidos",
+      "duration": 42.5,
+      "license": "Creative Commons 0",
+      "url": "https://freesound.org/people/ana_sonidos/sounds/1001/",
+      "previews": {
+        "preview-hq-ogg": "https://cdn.freesound.org/previews/1/1001-hq.ogg",
+        "preview-lq-ogg": "https://cdn.freesound.org/previews/1/1001-lq.ogg",
+        "preview-hq-mp3": "https://cdn.freesound.org/previews/1/1001-hq.mp3",
+        "preview-lq-mp3": "https://cdn.freesound.org/previews/1/1001-lq.mp3"
+      }
+    },
+    {
+      "id": 1002,
+      "name": "Campana de bicicleta",
+      "username": "pedal",
+      "duration": 1.2,
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "url": "https://freesound.org/people/pedal/sounds/1002/",
+      "previews": {
+        "preview-hq-ogg": "https://cdn.freesound.org/previews/1/1002-hq.ogg"
+      }
+    },
+    {
+      "id": 1003,
+      "name": "Solo uso no comercial",
+      "username": "nc_user",
+      "duration": 10,
+      "license": "Attribution NonCommercial",
+      "url": "https://freesound.org/people/nc_user/sounds/1003/",
+      "previews": {
+        "preview-hq-ogg": "https://cdn.freesound.org/previews/1/1003-hq.ogg"
+      }
+    },
+    {
+      "id": 1004,
+      "name": "Grabación larguísima.flac",
+      "username": "campo",
+      "duration": 3600,
+      "license": "Creative Commons 0",
+      "url": "https://freesound.org/people/campo/sounds/1004/",
+      "previews": {
+        "preview-hq-ogg": "https://cdn.freesound.org/previews/1/1004-hq.ogg"
+      }
+    },
+    {
+      "id": 1005,
+      "name": "Aplausos.mp3",
+      "username": "publico",
+      "duration": 6.25,
+      "license": "Attribution",
+      "url": "https://freesound.org/people/publico/sounds/1005/",
+      "previews": {
+        "preview-hq-ogg": "https://cdn.freesound.org/previews/1/1005-hq.ogg"
+      }
+    }
+  ]
+}

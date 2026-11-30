@@ -1,0 +1,21 @@
+{
+  // El backend corre con Node directo (sin compilar): Node 24 quita los tipos de
+  // los .ts. Por eso solo se usa sintaxis que se pueda borrar (nada de enum ni
+  // namespaces) y los imports llevan la extensión .ts.
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2024"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

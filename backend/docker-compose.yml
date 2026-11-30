@@ -1,0 +1,65 @@
+# Backend local de Sounds Good: API, PostgreSQL y MinIO.
+#
+#   docker compose up -d --build     (desde backend/)
+#
+# Puertos en tu máquina: API 3000, PostgreSQL 5433 (para no chocar con un
+# Postgres instalado en 5432), MinIO 9000 y su consola web 9001.
+# La clave de Freesound se lee de backend/.env (ver .env.example).
+
+name: soundsgood
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: soundsgood
+      POSTGRES_PASSWORD: soundsgood
+      POSTGRES_DB: soundsgood
+    ports:
+      - '5433:5432'
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U soundsgood -d soundsgood']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Las imágenes oficiales de MinIO dejaron de publicarse en Docker Hub (2025);
+  # Chainguard publica una gratuita y al día, compilada del código de MinIO.
+  storage:
+    image: cgr.dev/chainguard/minio:latest
+    command: ['server', '/data', '--console-address', ':9001']
+    # La imagen corre como un usuario sin permisos sobre el volumen nuevo.
+    user: root
+    environment:
+      MINIO_ROOT_USER: soundsgood
+      MINIO_ROOT_PASSWORD: soundsgood-secret
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - storage-data:/data
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://soundsgood:soundsgood@db:5432/soundsgood
+      S3_ENDPOINT: storage
+      S3_PORT: '9000'
+      S3_ACCESS_KEY: soundsgood
+      S3_SECRET_KEY: soundsgood-secret
+      S3_BUCKET: soundsgood
+      FREESOUND_API_KEY: ${FREESOUND_API_KEY:-}
+    ports:
+      - '3000:3000'
+
+volumes:
+  db-data:
+  storage-data:
