@@ -17,6 +17,7 @@ export interface ProjectEngine {
   /** Estado del proyecto en el motor (null mientras se abre). */
   project: EngineProjectState | null
   transport: TransportState | null
+  processing: boolean
   importing: boolean
   error: string | null
   dismissError: () => void
@@ -54,12 +55,18 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
     autosaveRef.current = autosave
   }, [autosave])
   const editing = useRef(false)
+  const editTurn = useRef(0)
+  const currentProjectId = useRef(projectId)
+  useEffect(() => {
+    currentProjectId.current = projectId
+  }, [projectId])
   // Cada estado guarda de qué proyecto es: al cambiar de proyecto, el anterior
   // simplemente deja de coincidir (sin reiniciarlo dentro del efecto).
   const [projectState, setProjectState] = useState<EngineProjectState | null>(null)
   const [transportState, setTransportState] = useState<TransportState | null>(null)
   const project = projectState?.id === projectId ? projectState : null
   const transport = transportState?.projectId === projectId ? transportState : null
+  const [processing, setProcessing] = useState(false)
   const [importing, setImporting] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -207,14 +214,26 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
     async (work: () => Promise<EngineProjectState>) => {
       if (!enabled || importing || editing.current) return
       editing.current = true
+      const turn = ++editTurn.current
+      // Solo suelta el candado si nadie más lo tomó después.
+      const release = (): void => {
+        if (editTurn.current !== turn) return
+        editing.current = false
+        setProcessing(false)
+      }
+      setProcessing(true)
       setError(null)
       try {
-        setProjectState(await work())
+        const updated = await work()
+        if (currentProjectId.current === projectId) setProjectState(updated)
+        else if (autosaveRef.current)
+          await window.engine.saveProject(projectId, { onlyIfDirty: true })
         // La siguiente edición (p. ej. Ctrl+Y justo después de Ctrl+Z) ya puede
         // empezar: no tiene que esperar a que se vuelva a leer la lista de proyectos.
-        editing.current = false
+        release()
         await refreshProjects()
       } catch (cause) {
+        if (currentProjectId.current !== projectId) return
         setError(errorMessage(cause))
         // La edición puede haberse aplicado aunque guardar meta.json falle.
         try {
@@ -223,7 +242,7 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
           /* conservar error */
         }
       } finally {
-        editing.current = false
+        release()
       }
     },
     [enabled, importing, projectId, refreshProjects]
@@ -247,6 +266,7 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
     redo,
     project,
     transport,
+    processing,
     importing,
     error,
     dismissError: () => setError(null),

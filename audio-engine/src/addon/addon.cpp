@@ -84,6 +84,13 @@ namespace
                 clip.Set("timelineStart", number(env, c.timeline_start));
                 clip.Set("sourceStart", number(env, c.source_start));
                 clip.Set("length", number(env, c.length));
+                clip.Set("gainDb", c.gain_db);
+                clip.Set("speed", c.speed);
+                clip.Set("echo", c.echo);
+                clip.Set("reverb", c.reverb);
+                clip.Set("fadeIn", number(env, c.fade_in));
+                clip.Set("fadeOut", number(env, c.fade_out));
+                clip.Set("smoothFades", c.smooth_fades);
                 clips.Set(j, clip);
             }
             track.Set("clips", clips);
@@ -180,6 +187,26 @@ namespace
     // ---------------------------------------------------------------------
     // Trabajo en hilos de libuv
     // ---------------------------------------------------------------------
+
+    class edit_worker : public Napi::AsyncWorker
+    {
+    public:
+        edit_worker(Napi::Env env, api::edit_handle job)
+            : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)), job_(std::move(job)) {}
+        Napi::Promise promise() const { return deferred_.Promise(); }
+        void Execute() override {
+            try { api::engine::process_edit(job_); }
+            catch (const std::exception& error) { SetError(error.what()); }
+        }
+        void OnOK() override {
+            try { deferred_.Resolve(to_js(Env(), require_engine(Env()).finish_edit(job_))); }
+            catch (const std::exception& error) { deferred_.Reject(Napi::Error::New(Env(), error.what()).Value()); }
+        }
+        void OnError(const Napi::Error& error) override { deferred_.Reject(error.Value()); }
+    private:
+        Napi::Promise::Deferred deferred_;
+        api::edit_handle job_;
+    };
 
     class import_worker : public Napi::AsyncWorker
     {
@@ -677,6 +704,24 @@ namespace
             return static_cast<std::int64_t>(n);
         };
         const auto type = text("type");
+        if (type == "set_clip_speed") {
+            if (!obj.Get("speed").IsNumber()) throw Napi::TypeError::New(env, "La velocidad debe ser numérica");
+            return core::set_clip_speed{text("clipId"), obj.Get("speed").As<Napi::Number>().DoubleValue()};
+        }
+        if (type == "set_clip_effects") {
+            if (!obj.Get("echo").IsNumber() || !obj.Get("reverb").IsNumber())
+                throw Napi::TypeError::New(env, "Los efectos deben ser numéricos");
+            return core::set_clip_effects{text("clipId"), obj.Get("echo").As<Napi::Number>().DoubleValue(), obj.Get("reverb").As<Napi::Number>().DoubleValue()};
+        }
+        if (type == "set_clip_gain") {
+            auto gain_value = obj.Get("gainDb");
+            if (!gain_value.IsNumber()) throw Napi::TypeError::New(env, "gainDb debe ser numérico");
+            return core::set_clip_gain{text("clipId"), gain_value.As<Napi::Number>().DoubleValue()};
+        }
+        if (type == "set_clip_fades") {
+            if (!obj.Get("smooth").IsBoolean()) throw Napi::TypeError::New(env, "smooth debe ser booleano");
+            return core::set_clip_fades{text("clipId"), sample("fadeIn"), sample("fadeOut"), obj.Get("smooth").As<Napi::Boolean>().Value()};
+        }
         if (type == "add_track") return core::add_track{text("name")};
         if (type == "remove_track") return core::remove_track{text("trackId")};
         if (type == "set_track_mute") {
@@ -689,6 +734,21 @@ namespace
         if (type == "split_clip") return core::split_clip{text("clipId"), sample("at")};
         throw Napi::TypeError::New(env, "Tipo de comando desconocido");
     }
+
+    Napi::Value async_edit(const Napi::CallbackInfo& info, int action)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            auto job = require_engine(info.Env()).begin_edit(string_arg(info, 0, "projectId"),
+                action == 0 ? std::optional<core::edit>(read_edit(info.Env(), info[1])) : std::nullopt, action == 2);
+            auto* worker = new edit_worker(info.Env(), std::move(job));
+            auto promise = worker->promise();
+            worker->Queue();
+            return promise;
+        });
+    }
+    Napi::Value execute_async(const Napi::CallbackInfo& info) { return async_edit(info, 0); }
+    Napi::Value undo_async(const Napi::CallbackInfo& info) { return async_edit(info, 1); }
+    Napi::Value redo_async(const Napi::CallbackInfo& info) { return async_edit(info, 2); }
 
     Napi::Value execute(const Napi::CallbackInfo& info)
     {
@@ -938,6 +998,9 @@ Napi::Object Init(Napi::Env env, Napi::Object exports)
     exports.Set("closeProject", Napi::Function::New(env, close_project, "closeProject"));
     exports.Set("listOpenProjects", Napi::Function::New(env, list_open_projects, "listOpenProjects"));
     exports.Set("getMixPeaks", Napi::Function::New(env, get_mix_peaks, "getMixPeaks"));
+    exports.Set("executeAsync", Napi::Function::New(env, execute_async));
+    exports.Set("undoAsync", Napi::Function::New(env, undo_async));
+    exports.Set("redoAsync", Napi::Function::New(env, redo_async));
     exports.Set("execute", Napi::Function::New(env, execute, "execute"));
     exports.Set("undo", Napi::Function::New(env, undo, "undo"));
     exports.Set("redo", Napi::Function::New(env, redo, "redo"));

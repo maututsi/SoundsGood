@@ -9,22 +9,26 @@
 //
 // {
 //   "format": "soundsgood-project",
-//   "version": 1,
+//   "version": 2,
 //   "sampleRate": 48000,
 //   "nextId": 7,
 //   "sources": [{ "id": "src-1", "file": "voz.wav", "length": 96000, "channels": 2 }],
 //   "tracks": [{
 //     "id": "trk-2", "name": "voz.wav", "muted": false,
 //     "clips": [{ "id": "clp-3", "source": "src-1",
-//                 "timelineStart": 0, "sourceStart": 0, "sourceEnd": 96000 }]
+//                 "timelineStart": 0, "sourceStart": 0, "sourceEnd": 96000,
+//                 "speed": 1, "speedStart": -1, "speedEnd": -1, "gainDb": 0,
+//                 "fadeIn": 0, "fadeOut": 0, "smoothFades": false,
+//                 "envelopeOffset": 0, "envelopeLength": 0,
+//                 "echo": 0, "reverb": 0, "effectOffset": 0, "effectLength": 0 }]
 //   }]
 // }
 //
-// Las posiciones van en samples (enteros). El id del proyecto no se guarda: es
+// Las posiciones van en samples; speedStart/speedEnd admiten fracciones. El id del proyecto no se guarda: es
 // el de meta.json, que maneja el editor.
 namespace soundsgood::core
 {
-    inline constexpr int project_format_version = 1;
+    inline constexpr int project_format_version = 2;
     inline constexpr const char* project_file_name = "project.json";
 
     /** El archivo no se pudo leer como proyecto. El mensaje se puede mostrar en la app. */

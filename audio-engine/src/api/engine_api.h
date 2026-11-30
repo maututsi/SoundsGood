@@ -17,6 +17,7 @@ namespace soundsgood::audio
 {
     class audio_engine;
     struct prepared_import;
+    struct prepared_edit;
     struct prepared_project;
     struct playback_graph;
 }
@@ -46,6 +47,11 @@ namespace soundsgood::api
         std::int64_t timeline_start = 0;
         std::int64_t source_start = 0;
         std::int64_t length = 0;
+        double gain_db = 0;
+        std::int64_t fade_in = 0, fade_out = 0;
+        bool smooth_fades = false;
+        double echo = 0, reverb = 0;
+        double speed = 1;
     };
 
     struct track_state
@@ -125,6 +131,7 @@ namespace soundsgood::api
     };
 
     /** Audio importado y decodificado fuera del hilo principal. */
+    using edit_handle = std::shared_ptr<audio::prepared_edit>;
     using import_handle = std::shared_ptr<audio::prepared_import>;
 
     /** Muestras decodificadas de una fuente (inmutables: se pueden leer desde cualquier hilo). */
@@ -167,6 +174,9 @@ namespace soundsgood::api
         /** Picos de la mezcla (0 – 1) para la miniatura. Tarda: va en un hilo de trabajo. */
         static std::vector<float> compute_mix_peaks(const mix_handle& mix, int count);
         project_state project(const std::string& project_id) const;
+        edit_handle begin_edit(const std::string& id, std::optional<core::edit> operation, bool redo = false);
+        static void process_edit(const edit_handle& job);
+        project_state finish_edit(const edit_handle& job);
         project_state execute(const std::string& id, core::edit operation);
         project_state undo(const std::string& id);
         project_state redo(const std::string& id);

@@ -16,7 +16,11 @@ namespace soundsgood::core
         std::visit([&](const auto& op)
         {
             using T = std::decay_t<decltype(op)>;
-            if constexpr (std::is_same_v<T, add_track>) candidate.add_track(op.name);
+            if constexpr (std::is_same_v<T, set_clip_speed>) candidate.set_clip_speed(op.clip_id, op.speed);
+            else if constexpr (std::is_same_v<T, set_clip_effects>) candidate.set_clip_effects(op.clip_id, op.echo, op.reverb);
+            else if constexpr (std::is_same_v<T, set_clip_gain>) candidate.set_clip_gain(op.clip_id, op.db);
+            else if constexpr (std::is_same_v<T, set_clip_fades>) candidate.set_clip_fades(op.clip_id, op.fade_in, op.fade_out, op.smooth);
+            else if constexpr (std::is_same_v<T, add_track>) candidate.add_track(op.name);
             else if constexpr (std::is_same_v<T, remove_track>) candidate.remove_track(op.track_id);
             else if constexpr (std::is_same_v<T, set_track_mute>) candidate.set_track_mute(op.track_id, op.muted);
             else if constexpr (std::is_same_v<T, add_clip>)

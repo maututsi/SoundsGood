@@ -27,6 +27,13 @@ export interface EngineSource {
 }
 
 export interface EngineClip {
+  speed: number
+  echo: number
+  reverb: number
+  gainDb: number
+  fadeIn: number
+  fadeOut: number
+  smoothFades: boolean
   id: string
   sourceId: string
   timelineStart: number
@@ -42,6 +49,10 @@ export interface EngineTrack {
 }
 
 export type EngineCommand =
+  | { type: 'set_clip_speed'; clipId: string; speed: number }
+  | { type: 'set_clip_effects'; clipId: string; echo: number; reverb: number }
+  | { type: 'set_clip_gain'; clipId: string; gainDb: number }
+  | { type: 'set_clip_fades'; clipId: string; fadeIn: number; fadeOut: number; smooth: boolean }
   | { type: 'add_track'; name: string }
   | { type: 'remove_track'; trackId: string }
   | { type: 'set_track_mute'; trackId: string; muted: boolean }

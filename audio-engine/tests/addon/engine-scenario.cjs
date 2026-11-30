@@ -194,6 +194,39 @@ async function main() {
     result.persistence.brokenError = error.message
   }
 
+  // Herramientas: comandos, deshacer y persistencia con el motor real.
+  const toolFolder = path.join(workDir, 'Herramientas.sgproj')
+  await addon.openProject('tools', toolFolder)
+  const toolImported = await addon.importFile('tools', wav)
+  const toolClip = toolImported.tracks[0].clips[0].id
+  addon.execute('tools', { type: 'set_clip_gain', clipId: toolClip, gainDb: -6 })
+  addon.execute('tools', { type: 'set_clip_fades', clipId: toolClip, fadeIn: 24000, fadeOut: 48000, smooth: true })
+  assert.equal(addon.undo('tools').tracks[0].clips[0].fadeIn, 0)
+  assert.equal(addon.redo('tools').tracks[0].clips[0].fadeIn, 24000)
+  assert.throws(() => addon.execute('tools', { type: 'set_clip_gain', clipId: toolClip, gainDb: NaN }))
+  const applied = await addon.executeAsync('tools', { type: 'set_clip_effects', clipId: toolClip, echo: 0.5, reverb: 0.4 })
+  assert.equal(applied.tracks[0].clips[0].echo, 0.5)
+  assert.equal((await addon.undoAsync('tools')).tracks[0].clips[0].echo, 0)
+  assert.equal((await addon.redoAsync('tools')).tracks[0].clips[0].reverb, 0.4)
+  const stale = addon.executeAsync('tools', { type: 'set_clip_effects', clipId: toolClip, echo: 0.8, reverb: 0.8 })
+  const rejected = assert.rejects(stale, /cambió/)
+  addon.execute('tools', { type: 'set_clip_gain', clipId: toolClip, gainDb: -6 })
+  await rejected
+  assert.equal(addon.getProject('tools').tracks[0].clips[0].echo, 0.5)
+  const fast = await addon.executeAsync('tools', { type: 'set_clip_speed', clipId: toolClip, speed: 2 })
+  assert.equal(fast.tracks[0].clips[0].speed, 2)
+  assert.equal(fast.tracks[0].clips[0].length, toolImported.tracks[0].clips[0].length / 2)
+  assert.equal((await addon.undoAsync('tools')).tracks[0].clips[0].speed, 1)
+  await addon.redoAsync('tools')
+  await addon.saveProject('tools', toolFolder)
+  addon.closeProject('tools')
+  const toolReopened = await addon.openProject('tools', toolFolder)
+  assert.equal(toolReopened.tracks[0].clips[0].echo, 0.5)
+  assert.equal(toolReopened.tracks[0].clips[0].reverb, 0.4)
+  assert.equal(toolReopened.tracks[0].clips[0].gainDb, -6)
+  assert.equal(toolReopened.tracks[0].clips[0].fadeOut, 24000)
+  assert.equal(toolReopened.tracks[0].clips[0].speed, 2)
+
   addon.shutdown()
   try {
     addon.play()

@@ -199,7 +199,22 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
           id: `trk-${++ids}`,
           name: trackName,
           muted: false,
-          clips: [{ id: `clp-${++ids}`, sourceId, timelineStart: 0, sourceStart: 0, length }]
+          clips: [
+            {
+              speed: 1,
+              echo: 0,
+              reverb: 0,
+              gainDb: 0,
+              fadeIn: 0,
+              fadeOut: 0,
+              smoothFades: false,
+              id: `clp-${++ids}`,
+              sourceId,
+              timelineStart: 0,
+              sourceStart: 0,
+              length
+            }
+          ]
         }
       ]
     }
@@ -258,6 +273,29 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
             track.clips.push(clip)
           }
           break
+        case 'set_clip_gain':
+          if (clip) clip.gainDb = command.gainDb
+          break
+        case 'set_clip_speed':
+          if (clip) {
+            clip.length = Math.round((clip.length * clip.speed) / command.speed)
+            clip.sourceStart = Math.round((clip.sourceStart * clip.speed) / command.speed)
+            clip.speed = command.speed
+          }
+          break
+        case 'set_clip_effects':
+          if (clip) {
+            clip.echo = command.echo
+            clip.reverb = command.reverb
+          }
+          break
+        case 'set_clip_fades':
+          if (clip) {
+            clip.fadeIn = command.fadeIn
+            clip.fadeOut = command.fadeOut
+            clip.smoothFades = command.smooth
+          }
+          break
         case 'split_clip':
           if (
             !clip ||
@@ -285,6 +323,13 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
               sourceId: command.sourceId,
               timelineStart: command.timelineStart,
               sourceStart: command.sourceStart,
+              speed: 1,
+              echo: 0,
+              reverb: 0,
+              gainDb: 0,
+              fadeIn: 0,
+              fadeOut: 0,
+              smoothFades: false,
               length: command.sourceEnd - command.sourceStart
             })
           break

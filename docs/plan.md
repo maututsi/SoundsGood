@@ -183,16 +183,22 @@ Cómo quedó:
 
 ## Etapa 7 · Herramientas de clip
 
-**Objetivo:** Volumen, Desvanecer y Velocidad. Efectos se define al llegar aquí.
+**Objetivo:** Volumen, Desvanecer, Velocidad, eco y reverberación por clip.
+
+**Implementada en `etapa7`, validada localmente.** Las cuatro herramientas tienen
+comandos reversibles, paneles, guardado y procesamiento real. Velocidad y efectos
+se calculan en trabajadores; el callback reproduce el resultado inmutable.
+La integración a `development` queda para un PR con CI y revisión del motor/formato.
+Detalles en [herramientas-etapa-7.md](herramientas-etapa-7.md).
 
 | # | Paso | Prueba |
 |---|---|---|
-| 7.1 | Diseñar los paneles de cada herramienta (no están en los mockups) | — |
+| 7.1 | ✅ Barra de íconos como en el mockup "Proyecto en curso" y un panel flotante por herramienta (los paneles no están en los mockups; usan el estilo de la app) | ✅ Vitest: `editor.test.tsx` (una herramienta a la vez, solo con clip, Escape, X). Playwright: `herramientas` |
 | 7.2 | `clip_processor`: ganancia en dB | Catch2: +6 dB ≈ ×2 de amplitud, con tolerancia |
 | 7.3 | Fades de entrada y salida (lineal y curva) | Catch2: valores de las muestras en el inicio, la mitad y el final del fade |
 | 7.4 | Velocidad 0.5×–2× sin cambiar el tono, con SoundTouch (D3) | Catch2: a 2× la duración es la mitad, la posición en la línea de tiempo se mantiene y la frecuencia de un seno no cambia |
 | 7.5 | Comandos de edición para cada herramienta (con deshacer) y su UI | `node:test` + Playwright por herramienta |
-| 7.6 | Efectos: lista a definir (ver D4) | Por definir junto con la lista |
+| 7.6 | Eco y reverberación por clip (D4) | Catch2: impulso, cola, bypass y corte; addon y Playwright: deshacer y guardar |
 
 ---
 
@@ -259,7 +265,7 @@ Esta etapa no depende del motor: **puede avanzar en paralelo** desde que termine
 | D1 | Stack del backend: Node + TypeScript (Fastify), PostgreSQL y MinIO (almacenamiento compatible con S3), todo en `docker-compose`. Usar TypeScript permite compartir tipos con el editor | ✅ Decidido |
 | D2 | Tipografías: Space Grotesk (títulos) e Inter (texto). Colores, medidas y tamaños se sacaron de los PNG de los mockups (`styles/tokens.css`) | ✅ Decidido; ajustar si Figma tiene valores distintos |
 | D3 | Velocidad sin cambiar el tono con SoundTouch (LGPL, enlazada como DLL), procesando el clip en segundo plano cuando cambia la velocidad | ✅ Decidido |
-| D4 | Lista de efectos y si se aplican por clip o por pista | Al llegar a la etapa 7 |
+| D4 | Lista de efectos y si se aplican por clip o por pista | Decidido: eco y reverberación por clip |
 | D5 | Pantallas sin diseño: paneles de herramientas, inicio de sesión, tema oscuro, filtro, pestañas Audio y micrófono / Mi cuenta / Atajos. (El menú "…" y el diálogo de renombrar ya se hicieron con el estilo de la app en la etapa 2) | Diseñar antes de su etapa |
 | D6 | Idiomas que se soportan además de español | Por decidir |
 | D7 | Licencia del proyecto: JUCE 9 es AGPLv3 o comercial. Si se distribuye la app con la licencia AGPL, el código de Sounds Good tiene que publicarse bajo AGPLv3 | Tenerlo en cuenta si la app se distribuye |

@@ -1,6 +1,7 @@
 #include "project.h"
 
 #include <algorithm>
+#include <cmath>
 #include <charconv>
 #include <limits>
 #include <set>
@@ -132,9 +133,37 @@ namespace soundsgood::core
     void project::validate_clip(const clip& c) const
     {
         const auto* source = find_source(c.source_id);
-        if (!source || c.source_start < 0 || c.source_end <= c.source_start
-            || c.source_end > source->length || c.timeline_start < 0)
+        if (!source) throw std::invalid_argument("Rango de clip inválido");
+        if (!std::isfinite(c.speed) || c.speed < 0.5 || c.speed > 2)
+            throw std::invalid_argument("Velocidad inválida");
+        const double processed_length = std::round(static_cast<double>(source->length) / c.speed);
+        if (processed_length > std::numeric_limits<int>::max())
+            throw std::invalid_argument("Audio demasiado largo para procesar");
+        const auto available = static_cast<std::int64_t>(processed_length);
+        if (c.speed_start != -1 || c.speed_end != -1)
+        {
+            if (!std::isfinite(c.speed_start) || !std::isfinite(c.speed_end)
+                || c.speed_start < 0 || c.speed_end <= c.speed_start || c.speed_end > static_cast<double>(source->length)
+                || std::llround(c.speed_start / c.speed) != c.source_start
+                || std::llround(c.speed_end / c.speed) != c.source_end)
+                throw std::invalid_argument("Límites originales inválidos");
+        }
+        if (c.source_start < 0 || c.source_end <= c.source_start
+            || c.source_end > available || c.timeline_start < 0)
             throw std::invalid_argument("Rango de clip inválido");
+        const auto effect_length = c.effect_length == 0 ? c.length() : c.effect_length;
+        if (!std::isfinite(c.echo) || c.echo < 0 || c.echo > 1
+            || !std::isfinite(c.reverb) || c.reverb < 0 || c.reverb > 1
+            || c.effect_offset < 0 || c.effect_offset > c.source_start
+            || effect_length < c.length() || c.effect_offset > effect_length - c.length()
+            || effect_length > available - (c.source_start - c.effect_offset))
+            throw std::invalid_argument("Parámetros de efectos inválidos");
+        const auto envelope_length = c.envelope_length == 0 ? c.length() : c.envelope_length;
+        if (!std::isfinite(c.gain_db) || c.gain_db < -60 || c.gain_db > 24
+            || c.fade_in < 0 || c.fade_out < 0 || c.fade_in > envelope_length || c.fade_out > envelope_length
+            || c.envelope_offset < 0 || envelope_length < c.length()
+            || c.envelope_offset > envelope_length - c.length())
+            throw std::invalid_argument("Parámetros de clip inválidos");
         if (c.timeline_start > std::numeric_limits<std::int64_t>::max() - c.length())
             throw std::invalid_argument("El clip excede la línea de tiempo");
     }
@@ -192,6 +221,57 @@ namespace soundsgood::core
         }
     }
 
+    void project::set_clip_speed(const std::string& id, double speed)
+    {
+        if (!std::isfinite(speed) || speed < 0.5 || speed > 2)
+            throw std::invalid_argument("La velocidad debe estar entre 0.5 y 2");
+        auto& t = clip_track(id);
+        auto& c = *std::find_if(t.clips.begin(), t.clips.end(), [&](const clip& v) { return v.id == id; });
+        if (c.speed == speed) return;
+        auto next = c;
+        if (next.speed_start < 0)
+        {
+            next.speed_start = static_cast<double>(c.source_start) * c.speed;
+            next.speed_end = std::min(static_cast<double>(find_source(c.source_id)->length), static_cast<double>(c.source_end) * c.speed);
+        }
+        next.speed = speed;
+        next.source_start = std::llround(next.speed_start / speed);
+        next.source_end = std::llround(next.speed_end / speed);
+        next.fade_in = static_cast<std::int64_t>(std::llround(std::min(static_cast<double>(next.length()), c.fade_in * c.speed / speed)));
+        next.fade_out = static_cast<std::int64_t>(std::llround(std::min(static_cast<double>(next.length()), c.fade_out * c.speed / speed)));
+        next.envelope_offset = 0; next.envelope_length = 0;
+        next.effect_offset = 0; next.effect_length = 0;
+        validate_clip(next); c = std::move(next);
+    }
+
+    void project::set_clip_effects(const std::string& id, double echo, double reverb)
+    {
+        auto& t = clip_track(id);
+        auto& c = *std::find_if(t.clips.begin(), t.clips.end(), [&](const clip& v) { return v.id == id; });
+        auto next = c;
+        next.echo = echo; next.reverb = reverb;
+        next.effect_offset = 0; next.effect_length = 0;
+        validate_clip(next); c = std::move(next);
+    }
+
+    void project::set_clip_gain(const std::string& id, double db)
+    {
+        auto& t = clip_track(id);
+        auto& c = *std::find_if(t.clips.begin(), t.clips.end(), [&](const clip& v) { return v.id == id; });
+        auto next = c; next.gain_db = db;
+        validate_clip(next); c = std::move(next);
+    }
+
+    void project::set_clip_fades(const std::string& id, std::int64_t in, std::int64_t out, bool smooth)
+    {
+        auto& t = clip_track(id);
+        auto& c = *std::find_if(t.clips.begin(), t.clips.end(), [&](const clip& v) { return v.id == id; });
+        auto next = c;
+        next.fade_in = in; next.fade_out = out; next.smooth_fades = smooth;
+        next.envelope_offset = 0; next.envelope_length = 0;
+        validate_clip(next); c = std::move(next);
+    }
+
     void project::split_clip(const std::string& id, std::int64_t at)
     {
         auto& t = clip_track(id);
@@ -200,11 +280,20 @@ namespace soundsgood::core
         if (at <= it->timeline_start || at >= it->timeline_end())
             throw std::invalid_argument("El corte debe estar dentro del clip");
         auto left = *it;
+        if (left.envelope_length == 0) left.envelope_length = left.length();
+        if (left.effect_length == 0) left.effect_length = left.length();
         auto right = left;
+        right.effect_offset += at - left.timeline_start;
+        right.envelope_offset += at - left.timeline_start;
         right.id = next_id("clp");
         right.source_start += at - left.timeline_start;
         right.timeline_start = at;
         left.source_end = right.source_start;
+        if (left.speed_start >= 0)
+        {
+            left.speed_end = static_cast<double>(left.source_end) * left.speed;
+            right.speed_start = left.speed_end;
+        }
         const auto index = static_cast<std::size_t>(it - t.clips.begin());
         t.clips.insert(it + 1, std::move(right));
         t.clips[index] = std::move(left);
