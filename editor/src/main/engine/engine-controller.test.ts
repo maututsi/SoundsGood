@@ -8,6 +8,8 @@ function state(length: number, tracks = 1): EngineProjectState {
   return {
     canUndo: false,
     canRedo: false,
+    dirty: false,
+    missingFiles: [],
     id: 'p1',
     sampleRate: 48000,
     length,
@@ -23,7 +25,11 @@ function state(length: number, tracks = 1): EngineProjectState {
 
 function setup(): {
   addon: EngineAddon
-  projects: { folderOf: ReturnType<typeof vi.fn>; updateDuration: ReturnType<typeof vi.fn> }
+  projects: {
+    folderOf: ReturnType<typeof vi.fn>
+    updateDuration: ReturnType<typeof vi.fn>
+    updateSummary: ReturnType<typeof vi.fn>
+  }
   chooseAudioFiles: ReturnType<typeof vi.fn>
   controller: ReturnType<typeof createEngineController>
 } {
@@ -45,7 +51,8 @@ function setup(): {
   } as unknown as EngineAddon
   const projects = {
     folderOf: vi.fn(async () => 'C:/Docs/SoundsGood/Demo.sgproj'),
-    updateDuration: vi.fn(async () => undefined)
+    updateDuration: vi.fn(async () => undefined),
+    updateSummary: vi.fn(async () => undefined)
   }
   const chooseAudioFiles = vi.fn(async () => [] as string[])
   const controller = createEngineController({
@@ -130,7 +137,11 @@ it('edición, undo y redo actualizan la duración y devuelven el estado del moto
 describe('engine controller: grabación y vista previa', () => {
   function withRecording(simulatedInput?: boolean): {
     addon: EngineAddon
-    projects: { folderOf: ReturnType<typeof vi.fn>; updateDuration: ReturnType<typeof vi.fn> }
+    projects: {
+      folderOf: ReturnType<typeof vi.fn>
+      updateDuration: ReturnType<typeof vi.fn>
+      updateSummary: ReturnType<typeof vi.fn>
+    }
     controller: ReturnType<typeof createEngineController>
   } {
     const preview = { playing: false, position: 0, length: 0, sampleRate: 48000 }
@@ -152,7 +163,8 @@ describe('engine controller: grabación y vista previa', () => {
     } as unknown as EngineAddon
     const projects = {
       folderOf: vi.fn(async () => 'C:/Docs/SoundsGood/Demo.sgproj'),
-      updateDuration: vi.fn(async () => undefined)
+      updateDuration: vi.fn(async () => undefined),
+      updateSummary: vi.fn(async () => undefined)
     }
     const controller = createEngineController({
       addon: () => addon,
@@ -209,5 +221,143 @@ describe('engine controller: grabación y vista previa', () => {
     expect(addon.pause).toHaveBeenCalledTimes(1)
     expect((await controller.previewTake('toma-1')).length).toBe(96000)
     expect(addon.pause).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('engine controller: guardar y cerrar', () => {
+  function withSaving(): {
+    addon: EngineAddon
+    projects: {
+      folderOf: ReturnType<typeof vi.fn>
+      updateDuration: ReturnType<typeof vi.fn>
+      updateSummary: ReturnType<typeof vi.fn>
+    }
+    controller: ReturnType<typeof createEngineController>
+    open: Set<string>
+    dirty: Set<string>
+  } {
+    const open = new Set<string>(['p1'])
+    const dirty = new Set<string>(['p1'])
+    const addon = {
+      openProject: vi.fn(async (id: string) => {
+        open.add(id)
+        return state(0)
+      }),
+      listOpenProjects: vi.fn(() => [...open]),
+      getProject: vi.fn((id: string) => ({ ...state(96000), dirty: dirty.has(id) })),
+      saveProject: vi.fn((id: string) => {
+        dirty.delete(id)
+        return state(144000)
+      }),
+      getMixPeaks: vi.fn(async () => new Float32Array([0, 0.5, 1])),
+      closeProject: vi.fn((id: string) => {
+        open.delete(id)
+      })
+    } as unknown as EngineAddon
+    const projects = {
+      folderOf: vi.fn(async (id: string) => {
+        if (id === 'borrado') throw new Error('No se encontró el proyecto.')
+        return `C:/Docs/SoundsGood/${id}.sgproj`
+      }),
+      updateDuration: vi.fn(async () => undefined),
+      updateSummary: vi.fn(async () => undefined)
+    }
+    const controller = createEngineController({
+      addon: () => addon,
+      projects,
+      chooseAudioFiles: vi.fn(async () => [])
+    })
+    return { addon, projects, controller, open, dirty }
+  }
+
+  it('guardar escribe en la carpeta actual y actualiza duración y miniatura', async () => {
+    const { addon, projects, controller } = withSaving()
+
+    const saved = await controller.saveProject('p1')
+
+    expect(addon.saveProject).toHaveBeenCalledWith('p1', 'C:/Docs/SoundsGood/p1.sgproj')
+    expect(addon.getMixPeaks).toHaveBeenCalledWith('p1', 60)
+    expect(projects.updateSummary).toHaveBeenCalledWith('p1', {
+      durationSeconds: 3,
+      peaks: [0, 0.5, 1]
+    })
+    expect(saved?.length).toBe(144000)
+  })
+
+  it('con onlyIfDirty no guarda si no hay cambios', async () => {
+    const { addon, controller, dirty } = withSaving()
+    dirty.clear()
+
+    expect(await controller.saveProject('p1', { onlyIfDirty: true })).toBeNull()
+    expect(addon.saveProject).not.toHaveBeenCalled()
+  })
+
+  it('guardar un proyecto que no está abierto no lo abre', async () => {
+    const { addon, controller } = withSaving()
+
+    expect(await controller.saveProject('otro')).toBeNull()
+    expect(addon.openProject).not.toHaveBeenCalled()
+    expect(addon.saveProject).not.toHaveBeenCalled()
+  })
+
+  it('cerrar guarda los cambios y quita el proyecto del motor', async () => {
+    const { addon, controller, open } = withSaving()
+
+    await controller.closeProject('p1')
+
+    expect(addon.saveProject).toHaveBeenCalledWith('p1', 'C:/Docs/SoundsGood/p1.sgproj')
+    expect(vi.mocked(addon.saveProject).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(addon.closeProject).mock.invocationCallOrder[0]
+    )
+    expect(open.has('p1')).toBe(false)
+  })
+
+  it('cerrar un proyecto que ya no existe lo quita sin guardar', async () => {
+    const { addon, controller, open } = withSaving()
+    open.add('borrado')
+
+    await controller.closeProject('borrado')
+
+    expect(addon.saveProject).not.toHaveBeenCalled()
+    expect(addon.closeProject).toHaveBeenCalledWith('borrado')
+  })
+
+  it('si guardar falla al cerrar, el proyecto se queda abierto', async () => {
+    const { addon, controller, open } = withSaving()
+    vi.mocked(addon.saveProject).mockImplementationOnce(() => {
+      throw new Error('Disco lleno')
+    })
+
+    await expect(controller.closeProject('p1')).rejects.toThrow('Disco lleno')
+    expect(open.has('p1')).toBe(true)
+    expect(addon.closeProject).not.toHaveBeenCalled()
+  })
+
+  it('al salir guarda todos los proyectos con cambios aunque uno falle', async () => {
+    const { addon, controller, open, dirty } = withSaving()
+    open.add('p2')
+    open.add('p3')
+    dirty.add('p3')
+    const log = vi.fn()
+    const quitting = createEngineController({
+      addon: () => addon,
+      projects: {
+        folderOf: vi.fn(async (id: string) => {
+          if (id === 'p1') throw new Error('Sin permiso')
+          return `C:/Docs/${id}.sgproj`
+        }),
+        updateDuration: vi.fn(async () => undefined),
+        updateSummary: vi.fn(async () => undefined)
+      },
+      chooseAudioFiles: vi.fn(async () => []),
+      log
+    })
+    void controller
+
+    await quitting.saveAll()
+
+    expect(addon.saveProject).toHaveBeenCalledTimes(1)
+    expect(addon.saveProject).toHaveBeenCalledWith('p3', 'C:/Docs/p3.sgproj')
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Sin permiso'))
   })
 })

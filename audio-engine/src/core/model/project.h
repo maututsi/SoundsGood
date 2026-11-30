@@ -52,6 +52,18 @@ namespace soundsgood::core
     public:
         explicit project(std::string id);
 
+        /**
+         * Reconstruye un proyecto guardado. Valida todo (ids únicos, clips dentro
+         * de su fuente, pistas y fuentes existentes) y lanza std::invalid_argument
+         * si algo no cuadra. `next_id` es el contador de ids; si es menor que el
+         * mayor id guardado, se sube para que los ids nuevos no se repitan.
+         */
+        static project restore(std::string id, std::vector<source_info> sources, std::vector<track> tracks,
+                               std::uint64_t next_id);
+
+        /** Contador de ids (para guardarlo junto con el proyecto). */
+        std::uint64_t id_counter() const { return id_counter_; }
+
         const std::string& id() const { return id_; }
         const std::vector<source_info>& sources() const { return sources_; }
         const std::vector<track>& tracks() const { return tracks_; }

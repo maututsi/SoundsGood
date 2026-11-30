@@ -63,7 +63,7 @@ describe('renombrar un proyecto', () => {
 
 describe('mandar a la papelera', () => {
   it('lo quita de Mis proyectos, cierra su pestaña y aparece en la Papelera', async () => {
-    const { backend } = renderApp({ route: '/proyectos' })
+    const { backend, engine } = renderApp({ route: '/proyectos' })
     const tabs = screen.getByRole('tablist', { name: 'Proyectos abiertos' })
     expect(within(tabs).getByRole('tab', { name: 'Episodio 1' })).toBeInTheDocument()
 
@@ -71,8 +71,12 @@ describe('mandar a la papelera', () => {
       within(openMenu('Episodio 1')).getByRole('menuitem', { name: 'Mover a la papelera' })
     )
 
-    expect(screen.queryByRole('button', { name: 'Abrir Episodio 1' })).not.toBeInTheDocument()
+    // La pestaña se cierra de inmediato; la tarjeta, cuando el motor ya guardó y cerró el proyecto.
     expect(within(tabs).queryByRole('tab', { name: 'Episodio 1' })).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Abrir Episodio 1' })).not.toBeInTheDocument()
+    )
+    expect(engine.closeProject).toHaveBeenCalledWith('p1')
     await waitFor(async () =>
       expect((await backend.listTrash()).map((item) => item.name)).toContain('Episodio 1')
     )

@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
@@ -27,6 +28,16 @@ namespace soundsgood::audio
         /** Nombre para la pista (el nombre original del archivo). */
         std::string track_name;
         decoded_audio audio;
+    };
+
+    /** Proyecto leído de disco (project.json + audio decodificado), listo para abrirse. */
+    struct prepared_project
+    {
+        /** null si la carpeta todavía no tiene project.json (proyecto nuevo). */
+        std::unique_ptr<core::project> model;
+        std::map<std::string, std::shared_ptr<const juce::AudioBuffer<float>>> buffers;
+        /** Archivos de audio/ que no se encontraron o no se pudieron leer (sus clips quedan en silencio). */
+        std::vector<std::string> missing_files;
     };
 
     /** Una grabación terminada que todavía no se usa ni se descarta. */
@@ -59,10 +70,43 @@ namespace soundsgood::audio
         output_info start_output(bool force_virtual);
         void stop_output();
 
-        /** Abre (o regresa, si ya estaba abierto) el proyecto de esa carpeta. */
+        /**
+         * Abre (o regresa, si ya estaba abierto) el proyecto de esa carpeta. Si
+         * tiene project.json, lo lee y decodifica su audio (tarda: la app usa
+         * load_project en un hilo de trabajo y luego add_opened).
+         */
         const core::project& open_project(const std::string& project_id, const std::string& folder);
+
+        /** Lee project.json y decodifica el audio de la carpeta. Cualquier hilo. */
+        static prepared_project load_project(const std::string& project_id, const std::string& folder);
+        /** Registra el proyecto leído. Si ya estaba abierto, ignora `loaded` y regresa el abierto. */
+        const core::project& add_opened(const std::string& project_id, const std::string& folder,
+                                        prepared_project loaded);
+
+        bool is_open(const std::string& project_id) const { return projects_.contains(project_id); }
+        std::vector<std::string> open_projects() const;
         const core::project& project(const std::string& project_id) const;
         std::string project_folder(const std::string& project_id) const;
+        /** Archivos de audio que faltaban al abrir el proyecto. */
+        const std::vector<std::string>& missing_files(const std::string& project_id) const
+        {
+            return data(project_id).missing_files;
+        }
+
+        /** true si cambió desde que se abrió o se guardó por última vez. */
+        bool dirty(const std::string& project_id) const;
+        /**
+         * Escribe <carpeta>/project.json (de forma atómica). Si se pasa `folder`,
+         * el proyecto queda en esa carpeta (p. ej. después de renombrarlo).
+         */
+        void save_project(const std::string& project_id, const std::string& folder = {});
+        /** Lo quita de la memoria (sin guardar). Si era el que sonaba, se detiene. */
+        void close_project(const std::string& project_id);
+
+        /** Grafo de la mezcla completa, para calcular sus picos en un hilo de trabajo. */
+        std::shared_ptr<const playback_graph> mix_graph(const std::string& project_id) const;
+        /** Picos de la mezcla (0 – 1), `count` barras de igual duración. Cualquier hilo. */
+        static std::vector<float> compute_mix_peaks(const playback_graph& graph, int count);
 
         /**
          * Copia el archivo a <carpeta>/audio/ (sin pisar otro con el mismo nombre)
@@ -76,7 +120,10 @@ namespace soundsgood::audio
         std::shared_ptr<const juce::AudioBuffer<float>> source_buffer(const std::string& project_id,
                                                                      const std::string& source_id) const;
 
-        /** El proyecto que suena. Cambiarlo pausa la reproducción. */
+        /**
+         * El proyecto que suena. Cambiarlo pausa la reproducción; cada proyecto
+         * recuerda dónde quedó su cursor.
+         */
         void set_active_project(const std::string& project_id);
         const std::string& active_project() const { return active_; }
 
@@ -119,11 +166,21 @@ namespace soundsgood::audio
             std::string folder;
             std::unique_ptr<core::project> model;
             std::map<std::string, std::shared_ptr<const juce::AudioBuffer<float>>> buffers;
+            std::vector<std::string> missing_files;
+            /** Sube con cada cambio; si es distinta de saved_revision, hay cambios sin guardar. */
+            std::uint64_t revision = 0;
+            std::uint64_t saved_revision = 0;
+            /** Dónde quedó el cursor la última vez que este proyecto sonó. */
+            std::int64_t last_position = 0;
         };
 
         open_project_data& data(const std::string& project_id);
         const open_project_data& data(const std::string& project_id) const;
         void republish(const std::string& project_id);
+        static std::shared_ptr<const playback_graph> graph_of(const core::project& model, const open_project_data& entry);
+        /** Aplica `change` a una copia del proyecto y su historial; si no falla, la publica. */
+        template <typename Change>
+        const core::project& edit(const std::string& id, Change&& change);
 
         std::map<std::string, open_project_data> projects_;
         std::string active_;

@@ -33,6 +33,8 @@ export interface RenderAppOptions {
   chosenFiles?: string[]
   /** Si se define, empezar a grabar falla con este mensaje. */
   recordingError?: string
+  /** También simula setInterval (para el autoguardado). */
+  fakeIntervals?: boolean
 }
 
 export interface RenderAppResult extends RenderResult {
@@ -53,9 +55,12 @@ export function renderApp({
   backend: overrides,
   nextSaveFolder,
   chosenFiles,
-  recordingError
+  recordingError,
+  fakeIntervals = false
 }: RenderAppOptions = {}): RenderAppResult {
-  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.useFakeTimers({
+    toFake: fakeIntervals ? ['Date', 'setInterval', 'clearInterval'] : ['Date']
+  })
   vi.setSystemTime(TEST_NOW)
 
   clearPeaksCache()

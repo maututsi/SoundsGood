@@ -44,6 +44,16 @@ export function registerEngine(projects: ProjectsService): EngineService {
     service.addon().onTransport((state) => broadcast(ENGINE_CHANNELS.transport, state))
     service.addon().onPreview((state) => broadcast(ENGINE_CHANNELS.preview, state))
     service.addon().onRecording((state) => broadcast(ENGINE_CHANNELS.recording, state))
+    // Antes de salir se guardan los proyectos con cambios (una sola vez).
+    let savedBeforeQuit = false
+    app.on('before-quit', (event) => {
+      if (savedBeforeQuit) return
+      event.preventDefault()
+      void controller.saveAll().finally(() => {
+        savedBeforeQuit = true
+        app.quit()
+      })
+    })
     app.on('will-quit', () => service.addon().shutdown())
   } else {
     console.error(status.error)
@@ -52,6 +62,7 @@ export function registerEngine(projects: ProjectsService): EngineService {
   const controller = createEngineController({
     addon: () => service.addon(),
     projects,
+    log: (message) => console.error(message),
     // SOUNDSGOOD_AUDIO_INPUT=simulated: grabar un tono en vez del micrófono (pruebas E2E y CI).
     simulatedInput: process.env.SOUNDSGOOD_AUDIO_INPUT === 'simulated',
     chooseAudioFiles: async () => {
@@ -74,6 +85,14 @@ export function registerEngine(projects: ProjectsService): EngineService {
   ipcMain.handle(ENGINE_CHANNELS.status, () => service.status())
   ipcMain.handle(ENGINE_CHANNELS.openProject, (_event, projectId: string) =>
     controller.openProject(projectId)
+  )
+  ipcMain.handle(
+    ENGINE_CHANNELS.saveProject,
+    (_event, projectId: string, options?: { onlyIfDirty?: boolean }) =>
+      controller.saveProject(projectId, options)
+  )
+  ipcMain.handle(ENGINE_CHANNELS.closeProject, (_event, projectId: string) =>
+    controller.closeProject(projectId)
   )
   ipcMain.handle(ENGINE_CHANNELS.importFile, (_event, projectId: string, path: string) =>
     controller.importFile(projectId, path)

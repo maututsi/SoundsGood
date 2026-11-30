@@ -30,6 +30,9 @@ const engine: EngineBridge = {
   redo: (id) => ipcRenderer.invoke(ENGINE_CHANNELS.redo, id),
   getStatus: () => ipcRenderer.invoke(ENGINE_CHANNELS.status),
   openProject: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.openProject, projectId),
+  saveProject: (projectId, options) =>
+    ipcRenderer.invoke(ENGINE_CHANNELS.saveProject, projectId, options),
+  closeProject: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.closeProject, projectId),
   importFile: (projectId, path) => ipcRenderer.invoke(ENGINE_CHANNELS.importFile, projectId, path),
   chooseAndImport: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.chooseAndImport, projectId),
   getPeaks: (projectId, sourceId, samplesPerPeak) =>

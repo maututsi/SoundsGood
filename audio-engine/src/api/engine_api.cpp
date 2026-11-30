@@ -6,6 +6,7 @@
 
 #include "audio/analysis/waveform_peaks.h"
 #include "audio/audio_engine.h"
+#include "audio/playback/playback_graph.h"
 
 #ifndef SOUNDSGOOD_VERSION
 #error "SOUNDSGOOD_VERSION debe definirse desde CMake"
@@ -70,7 +71,51 @@ namespace soundsgood::api
         auto state = to_state(impl_->project(project_id));
         state.can_undo = impl_->history(project_id).can_undo();
         state.can_redo = impl_->history(project_id).can_redo();
+        state.dirty = impl_->dirty(project_id);
+        state.missing_files = impl_->missing_files(project_id);
         return state;
+    }
+
+    open_handle engine::prepare_open(const std::string& project_id, const std::string& folder)
+    {
+        return std::make_shared<audio::prepared_project>(audio::audio_engine::load_project(project_id, folder));
+    }
+
+    project_state engine::finish_open(const std::string& project_id, const std::string& folder, open_handle loaded)
+    {
+        impl_->add_opened(project_id, folder, std::move(*loaded));
+        return project(project_id);
+    }
+
+    bool engine::is_open(const std::string& project_id) const
+    {
+        return impl_->is_open(project_id);
+    }
+
+    std::vector<std::string> engine::open_projects() const
+    {
+        return impl_->open_projects();
+    }
+
+    project_state engine::save_project(const std::string& project_id, const std::string& folder)
+    {
+        impl_->save_project(project_id, folder);
+        return project(project_id);
+    }
+
+    void engine::close_project(const std::string& project_id)
+    {
+        impl_->close_project(project_id);
+    }
+
+    mix_handle engine::mix(const std::string& project_id) const
+    {
+        return impl_->mix_graph(project_id);
+    }
+
+    std::vector<float> engine::compute_mix_peaks(const mix_handle& mix, int count)
+    {
+        return audio::audio_engine::compute_mix_peaks(*mix, count);
     }
 
     project_state engine::execute(const std::string& id, core::edit operation)
@@ -103,7 +148,8 @@ namespace soundsgood::api
 
     project_state engine::add_import(const std::string& project_id, import_handle import)
     {
-        return to_state(impl_->add_import(project_id, std::move(*import)));
+        impl_->add_import(project_id, std::move(*import));
+        return project(project_id);
     }
 
     source_buffer engine::source(const std::string& project_id, const std::string& source_id) const

@@ -33,7 +33,8 @@ export function toProjectSummary(meta: ProjectMeta): ProjectSummary {
     durationSeconds: meta.durationSeconds,
     modifiedAt: new Date(meta.modifiedAt),
     favorite: meta.favorite,
-    shared: false
+    shared: false,
+    ...(meta.peaks ? { peaks: meta.peaks } : {})
   }
 }
 

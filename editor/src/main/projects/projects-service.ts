@@ -30,6 +30,7 @@ import {
 
 const TRASH_FOLDER = '.trash'
 const META_FILE = 'meta.json'
+const MAX_PEAKS = 400
 
 export interface ProjectsServiceOptions {
   /** Carpeta de guardado actual; es una función porque cambia desde la configuración. */
@@ -48,6 +49,11 @@ export interface ProjectsService {
   folderOf(id: string): Promise<string>
   /** Guarda la duración de la mezcla y marca el proyecto como modificado. */
   updateDuration(id: string, durationSeconds: number): Promise<ProjectMeta>
+  /** Guarda la duración y los picos de la mezcla (al guardar el proyecto); no cambia la fecha. */
+  updateSummary(
+    id: string,
+    summary: { durationSeconds: number; peaks: number[] }
+  ): Promise<ProjectMeta>
   moveToTrash(id: string): Promise<void>
   listTrash(): Promise<TrashEntry[]>
   restore(id: string): Promise<ProjectMeta>
@@ -90,8 +96,17 @@ export function parseMeta(value: unknown): ProjectMeta | null {
     favorite: v.favorite,
     durationSeconds: v.durationSeconds
   }
+  const peaks = parsePeaks(v.peaks)
+  if (peaks) meta.peaks = peaks
   if (isIsoDate(v.trashedAt)) meta.trashedAt = v.trashedAt
   return meta
+}
+
+/** Picos válidos para la miniatura (números entre 0 y 1, no demasiados), o undefined. */
+function parsePeaks(value: unknown): number[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_PEAKS) return undefined
+  if (!value.every((peak) => typeof peak === 'number' && peak >= 0 && peak <= 1)) return undefined
+  return value as number[]
 }
 
 function withoutTrash(meta: ProjectMeta): ProjectMeta {
@@ -221,6 +236,21 @@ export function createProjectsService(options: ProjectsServiceOptions): Projects
         durationSeconds,
         modifiedAt: now().toISOString()
       }
+      await writeMeta(project.folder, meta)
+      return meta
+    },
+
+    async updateSummary(id, { durationSeconds, peaks }) {
+      if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
+        throw new Error('La duración del proyecto no es válida.')
+      }
+      // Se redondean para que meta.json no crezca con decimales de más.
+      const clean = parsePeaks(
+        peaks.map((peak) => Math.round(Math.min(1, Math.max(0, peak)) * 1000) / 1000)
+      )
+      if (!clean) throw new Error('Los picos de la miniatura no son válidos.')
+      const project = await find(options.root(), id)
+      const meta: ProjectMeta = { ...project.meta, durationSeconds, peaks: clean }
       await writeMeta(project.folder, meta)
       return meta
     },

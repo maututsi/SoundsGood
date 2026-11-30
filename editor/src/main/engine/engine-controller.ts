@@ -2,13 +2,15 @@
 // abrir proyectos en su carpeta, importar audios (y guardar la nueva duración
 // en meta.json), picos y transporte. No depende de Electron.
 
-import type {
-  EngineCommand,
-  EngineProjectState,
-  PreviewState,
-  RecordingInput,
-  Take,
-  TransportState
+import {
+  THUMBNAIL_PEAKS,
+  type EngineCommand,
+  type EngineProjectState,
+  type PreviewState,
+  type RecordingInput,
+  type SaveOptions,
+  type Take,
+  type TransportState
 } from '../../shared/engine'
 import type { EngineAddon } from './engine-service'
 
@@ -17,7 +19,12 @@ export interface EngineControllerDeps {
   projects: {
     folderOf(id: string): Promise<string>
     updateDuration(id: string, durationSeconds: number): Promise<unknown>
+    updateSummary(
+      id: string,
+      summary: { durationSeconds: number; peaks: number[] }
+    ): Promise<unknown>
   }
+  log?: (message: string) => void
   /** Muestra el diálogo para elegir audios; regresa las rutas (vacío si se canceló). */
   chooseAudioFiles: () => Promise<string[]>
   /** Grabar de la entrada simulada (un tono) en vez del micrófono: solo en pruebas. */
@@ -29,6 +36,10 @@ export interface EngineController {
   undo(projectId: string): Promise<EngineProjectState>
   redo(projectId: string): Promise<EngineProjectState>
   openProject(projectId: string): Promise<EngineProjectState>
+  saveProject(projectId: string, options?: SaveOptions): Promise<EngineProjectState | null>
+  closeProject(projectId: string): Promise<void>
+  /** Guarda todos los proyectos abiertos con cambios (al cerrar la app). */
+  saveAll(): Promise<void>
   importFile(projectId: string, path: string): Promise<EngineProjectState>
   chooseAndImport(projectId: string): Promise<EngineProjectState | null>
   getPeaks(projectId: string, sourceId: string, samplesPerPeak: number): Promise<Float32Array>
@@ -61,8 +72,56 @@ export function createEngineController(deps: EngineControllerDeps): EngineContro
     return state
   }
 
+  const isOpen = (projectId: string): boolean => deps.addon().listOpenProjects().includes(projectId)
+
+  async function save(
+    projectId: string,
+    options: SaveOptions = {}
+  ): Promise<EngineProjectState | null> {
+    // No se abre si no lo está: guardar después de cerrar la pestaña no debe revivirlo.
+    if (!isOpen(projectId)) return null
+    if (options.onlyIfDirty && !deps.addon().getProject(projectId).dirty) return null
+    // La carpeta se pide cada vez: si se renombró, el proyecto la sigue.
+    const folder = await deps.projects.folderOf(projectId)
+    const state = deps.addon().saveProject(projectId, folder)
+    const peaks = Array.from(await deps.addon().getMixPeaks(projectId, THUMBNAIL_PEAKS))
+    await deps.projects.updateSummary(projectId, {
+      durationSeconds: state.length / state.sampleRate,
+      peaks
+    })
+    return state
+  }
+
   return {
     openProject: open,
+    saveProject: save,
+
+    async closeProject(projectId) {
+      if (!isOpen(projectId)) return
+      let exists = true
+      try {
+        await deps.projects.folderOf(projectId)
+      } catch {
+        // Se mandó a la papelera o se borró: no hay dónde guardar.
+        exists = false
+      }
+      // Si guardar falla, el proyecto se queda abierto para no perder los cambios.
+      if (exists) await save(projectId, { onlyIfDirty: true })
+      deps.addon().closeProject(projectId)
+    },
+
+    async saveAll() {
+      for (const projectId of deps.addon().listOpenProjects()) {
+        try {
+          await save(projectId, { onlyIfDirty: true })
+        } catch (error) {
+          deps.log?.(
+            `No se pudo guardar el proyecto ${projectId}: ${error instanceof Error ? error.message : String(error)}`
+          )
+        }
+      }
+    },
+
     async execute(projectId, command) {
       await open(projectId)
       const state = deps.addon().execute(projectId, command)

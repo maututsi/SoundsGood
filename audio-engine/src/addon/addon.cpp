@@ -3,8 +3,9 @@
 //
 // Hilos:
 // - Todas las funciones exportadas corren en el hilo principal de Node.
-// - importFile, getPeaks, commitTake, previewFile y previewTake hacen el trabajo
-//   pesado en hilos de libuv (AsyncWorker) y regresan una Promise.
+// - openProject, importFile, getPeaks, getMixPeaks, commitTake, previewFile y
+//   previewTake hacen el trabajo pesado en hilos de libuv (AsyncWorker) y
+//   regresan una Promise.
 // - Hilos "notificadores" leen el estado del transporte, de la vista previa y de
 //   la grabación (solo atómicos) unas 30 veces por segundo y lo mandan a JS con
 //   una ThreadSafeFunction.
@@ -45,6 +46,11 @@ namespace
         result.Set("length", number(env, state.length));
 
         result.Set("canUndo", state.can_undo);
+        result.Set("dirty", state.dirty);
+        Napi::Array missing = Napi::Array::New(env, state.missing_files.size());
+        for (uint32_t i = 0; i < state.missing_files.size(); ++i)
+            missing.Set(i, state.missing_files[i]);
+        result.Set("missingFiles", missing);
         result.Set("canRedo", state.can_redo);
         Napi::Array sources = Napi::Array::New(env, state.sources.size());
         for (uint32_t i = 0; i < state.sources.size(); ++i)
@@ -259,6 +265,96 @@ namespace
         Napi::Promise::Deferred deferred_;
         api::source_buffer source_;
         int samples_per_peak_;
+        std::vector<float> peaks_;
+    };
+
+    /** Lee project.json y decodifica el audio; luego registra el proyecto. */
+    class open_worker : public Napi::AsyncWorker
+    {
+    public:
+        open_worker(Napi::Env env, std::string project_id, std::string folder)
+            : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)),
+              project_id_(std::move(project_id)), folder_(std::move(folder))
+        {
+        }
+
+        Napi::Promise promise() const { return deferred_.Promise(); }
+
+        void Execute() override
+        {
+            try
+            {
+                loaded_ = api::engine::prepare_open(project_id_, folder_);
+            }
+            catch (const std::exception& error)
+            {
+                SetError(error.what());
+            }
+        }
+
+        void OnOK() override
+        {
+            Napi::Env env = Env();
+            try
+            {
+                // Si otro pedido lo abrió mientras tanto, se queda el que ya estaba.
+                deferred_.Resolve(to_js(env, require_engine(env).finish_open(project_id_, folder_, loaded_)));
+            }
+            catch (const Napi::Error& error)
+            {
+                deferred_.Reject(error.Value());
+            }
+            catch (const std::exception& error)
+            {
+                deferred_.Reject(Napi::Error::New(env, error.what()).Value());
+            }
+        }
+
+        void OnError(const Napi::Error& error) override { deferred_.Reject(error.Value()); }
+
+    private:
+        Napi::Promise::Deferred deferred_;
+        std::string project_id_, folder_;
+        api::open_handle loaded_;
+    };
+
+    /** Picos de la mezcla para la miniatura de Inicio y Mis proyectos. */
+    class mix_peaks_worker : public Napi::AsyncWorker
+    {
+    public:
+        mix_peaks_worker(Napi::Env env, api::mix_handle mix, int count)
+            : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)), mix_(std::move(mix)),
+              count_(count)
+        {
+        }
+
+        Napi::Promise promise() const { return deferred_.Promise(); }
+
+        void Execute() override
+        {
+            try
+            {
+                peaks_ = api::engine::compute_mix_peaks(mix_, count_);
+            }
+            catch (const std::exception& error)
+            {
+                SetError(error.what());
+            }
+        }
+
+        void OnOK() override
+        {
+            Napi::Float32Array array = Napi::Float32Array::New(Env(), peaks_.size());
+            std::copy(peaks_.begin(), peaks_.end(), array.Data());
+            deferred_.Resolve(array);
+        }
+
+        void OnError(const Napi::Error& error) override { deferred_.Reject(error.Value()); }
+
+    private:
+        Napi::Promise::Deferred deferred_;
+        api::mix_handle mix_;
+        int count_;
         std::vector<float> peaks_;
     };
 
@@ -497,7 +593,60 @@ namespace
         return guarded(info, [&]() -> Napi::Value {
             const auto id = string_arg(info, 0, "projectId");
             const auto folder = string_arg(info, 1, "folder");
-            return to_js(info.Env(), require_engine(info.Env()).open_project(id, folder));
+            auto& e = require_engine(info.Env());
+            // Si ya está abierto, no se vuelve a leer de disco.
+            if (e.is_open(id))
+            {
+                auto deferred = Napi::Promise::Deferred::New(info.Env());
+                deferred.Resolve(to_js(info.Env(), e.project(id)));
+                return deferred.Promise();
+            }
+            auto* worker = new open_worker(info.Env(), id, folder);
+            const auto promise = worker->promise();
+            worker->Queue();
+            return promise;
+        });
+    }
+
+    Napi::Value save_project(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            const auto id = string_arg(info, 0, "projectId");
+            const std::string folder = info.Length() > 1 && info[1].IsString() ? info[1].As<Napi::String>().Utf8Value() : "";
+            return to_js(info.Env(), require_engine(info.Env()).save_project(id, folder));
+        });
+    }
+
+    Napi::Value close_project(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            require_engine(info.Env()).close_project(string_arg(info, 0, "projectId"));
+            return info.Env().Undefined();
+        });
+    }
+
+    Napi::Value list_open_projects(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            const auto ids = require_engine(info.Env()).open_projects();
+            Napi::Array result = Napi::Array::New(info.Env(), ids.size());
+            for (uint32_t i = 0; i < ids.size(); ++i)
+                result.Set(i, ids[i]);
+            return result;
+        });
+    }
+
+    Napi::Value get_mix_peaks(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            const auto id = string_arg(info, 0, "projectId");
+            const int count = static_cast<int>(number_arg(info, 1, "count"));
+            if (count < 1 || count > 10000)
+                throw Napi::RangeError::New(info.Env(), "count debe estar entre 1 y 10000");
+            auto* worker = new mix_peaks_worker(info.Env(), require_engine(info.Env()).mix(id), count);
+            const auto promise = worker->promise();
+            worker->Queue();
+            return promise;
         });
     }
 
@@ -785,6 +934,10 @@ Napi::Object Init(Napi::Env env, Napi::Object exports)
     exports.Set("startOutput", Napi::Function::New(env, start_output, "startOutput"));
     exports.Set("openProject", Napi::Function::New(env, open_project, "openProject"));
     exports.Set("getProject", Napi::Function::New(env, get_project, "getProject"));
+    exports.Set("saveProject", Napi::Function::New(env, save_project, "saveProject"));
+    exports.Set("closeProject", Napi::Function::New(env, close_project, "closeProject"));
+    exports.Set("listOpenProjects", Napi::Function::New(env, list_open_projects, "listOpenProjects"));
+    exports.Set("getMixPeaks", Napi::Function::New(env, get_mix_peaks, "getMixPeaks"));
     exports.Set("execute", Napi::Function::New(env, execute, "execute"));
     exports.Set("undo", Napi::Function::New(env, undo, "undo"));
     exports.Set("redo", Napi::Function::New(env, redo, "redo"));

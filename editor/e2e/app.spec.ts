@@ -6,7 +6,7 @@ import {
   type Locator,
   type Page
 } from '@playwright/test'
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 
@@ -379,4 +379,108 @@ test('elegir sonidos: escuchar la vista previa y usar varios', async () => {
   expect(existsSync(join(audio, 'click.wav'))).toBe(true)
   expect(existsSync(join(audio, 'tono-440.wav'))).toBe(true)
   await expect(window.getByText('/ 0:02')).toBeVisible()
+})
+
+/** Abre un proyecto desde Mis proyectos (como al volver a abrir la app). */
+async function openFromProjects(name: string): Promise<void> {
+  await menu().getByRole('link', { name: 'Proyectos' }).click()
+  await window.getByRole('button', { name: `Abrir ${name}` }).click()
+  await expect(heading(name)).toBeVisible()
+}
+
+test('guardar: cerrar la pestaña guarda y el proyecto se vuelve a abrir tal cual', async () => {
+  const wav = join(sandbox.userData, '..', 'guardar.wav')
+  writeWav(wav, 3)
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await importFromComputer([wav])
+  await window.getByTestId('clip').click()
+  await window.evaluate(() =>
+    (globalThis as unknown as { engine: { seek(seconds: number): Promise<unknown> } }).engine.seek(
+      1
+    )
+  )
+  await window.getByRole('button', { name: 'Cortar', exact: true }).click()
+  await expect(window.getByTestId('clip')).toHaveCount(2)
+  await window.getByRole('button', { name: 'Silenciar guardar.wav' }).click()
+  await expect(window.getByTestId('save-status')).toHaveText('Cambios sin guardar')
+
+  await tabs().getByRole('button', { name: 'Cerrar Proyecto sin título' }).click()
+  const projectJson = join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'project.json')
+  await expect.poll(() => existsSync(projectJson)).toBe(true)
+
+  // Reiniciar la app y abrir el proyecto: mismas pistas, clips y silencio.
+  await app.close()
+  await launch()
+  await openFromProjects('Proyecto sin título')
+  await expect(window.getByTestId('clip')).toHaveCount(2)
+  await expect(window.getByRole('button', { name: 'Silenciar guardar.wav' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(window.getByText('/ 0:03')).toBeVisible()
+  await expect(window.getByTestId('save-status')).toHaveText('Guardado')
+})
+
+test('guardar: al cerrar la app se guardan los cambios pendientes', async () => {
+  const wav = join(sandbox.userData, '..', 'salir.wav')
+  writeWav(wav, 2)
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await importFromComputer([wav])
+  await expect(window.getByTestId('clip')).toHaveCount(1)
+
+  await app.close()
+  await launch()
+  await openFromProjects('Proyecto sin título')
+  await expect(
+    window.getByRole('group', { name: 'Pista salir.wav' }).getByTestId('clip')
+  ).toHaveCount(1)
+})
+
+test('miniatura: al volver a Inicio, meta.json tiene la duración y los picos de la mezcla', async () => {
+  const wav = join(sandbox.userData, '..', 'miniatura.wav')
+  writeWav(wav, 2)
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await importFromComputer([wav])
+  await expect(window.getByTestId('clip')).toHaveCount(1)
+
+  await menu().getByRole('link', { name: 'Inicio' }).click()
+  await expect(
+    window.getByRole('region', { name: 'Recientes' }).getByText(/0:02 • Modificado/)
+  ).toBeVisible()
+  const metaPath = join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'meta.json')
+  await expect
+    .poll(() => (JSON.parse(readFileSync(metaPath, 'utf8')) as { peaks?: number[] }).peaks?.length)
+    .toBe(60)
+  const peaks = (JSON.parse(readFileSync(metaPath, 'utf8')) as { peaks: number[] }).peaks
+  // El seno de prueba tiene amplitud 0.5.
+  expect(Math.max(...peaks)).toBeGreaterThan(0.45)
+  expect(Math.max(...peaks)).toBeLessThan(0.55)
+})
+
+test('pestañas: cada proyecto conserva su estado y solo suena el activo', async () => {
+  const wav = join(sandbox.userData, '..', 'pestanas.wav')
+  writeWav(wav, 3)
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await importFromComputer([wav])
+  await expect(window.getByTestId('clip')).toHaveCount(1)
+  await window.evaluate(() =>
+    (globalThis as unknown as { engine: { seek(seconds: number): Promise<unknown> } }).engine.seek(
+      1.5
+    )
+  )
+  await expect(window.getByTestId('transport-position')).toHaveText('0:01')
+  await window.getByRole('button', { name: 'Reproducir' }).click()
+
+  // Un segundo proyecto en otra pestaña: vacío, y el primero deja de sonar.
+  await window.getByRole('button', { name: 'Nuevo proyecto' }).click()
+  await expect(heading('Proyecto sin título 2')).toBeVisible()
+  await expect(window.getByTestId('clip')).toHaveCount(0)
+  // Si el primero siguiera sonando, en 2 s llegaría al final (0:03).
+  await window.waitForTimeout(2000)
+
+  // De regreso, el primero sigue con su clip, en pausa y con el cursor donde quedó.
+  await tabs().getByRole('tab', { name: 'Proyecto sin título', exact: true }).click()
+  await expect(window.getByTestId('clip')).toHaveCount(1)
+  await expect(window.getByRole('button', { name: 'Reproducir' })).toBeVisible()
+  await expect(window.getByTestId('transport-position')).toHaveText(/^0:0[12]$/)
 })

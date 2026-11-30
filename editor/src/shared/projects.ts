@@ -12,6 +12,8 @@ export interface ProjectMeta {
   favorite: boolean
   /** Duración de la mezcla; la actualiza el editor desde la etapa 6. */
   durationSeconds: number
+  /** Picos de la mezcla (0 – 1) para la miniatura; se calculan al guardar. */
+  peaks?: number[]
   /** Fecha en que se mandó a la papelera. Solo existe en proyectos dentro de .trash/. */
   trashedAt?: string
 }

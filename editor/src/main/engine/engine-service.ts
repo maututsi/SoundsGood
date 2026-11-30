@@ -21,8 +21,12 @@ export interface EngineAddon {
   redo(projectId: string): EngineProjectState
   getVersion(): EngineVersion
   startOutput(forceVirtual: boolean): EngineOutput
-  openProject(projectId: string, folder: string): EngineProjectState
+  openProject(projectId: string, folder: string): Promise<EngineProjectState>
   getProject(projectId: string): EngineProjectState
+  saveProject(projectId: string, folder?: string): EngineProjectState
+  closeProject(projectId: string): void
+  listOpenProjects(): string[]
+  getMixPeaks(projectId: string, count: number): Promise<Float32Array>
   importFile(projectId: string, path: string): Promise<EngineProjectState>
   getPeaks(projectId: string, sourceId: string, samplesPerPeak: number): Promise<Float32Array>
   setActiveProject(projectId: string): TransportState

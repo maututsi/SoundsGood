@@ -96,7 +96,7 @@ Cada proyecto es una carpeta `Nombre.sgproj/` dentro de la carpeta de guardado (
 
 ---
 
-> Hasta la etapa 6 (guardar `project.json`), las pistas importadas y grabadas viven en memoria: al cerrar la app el audio sigue en `audio/` del proyecto, pero hay que volver a importarlo.
+> Desde la etapa 6 las pistas, clips y silencios se guardan en `project.json` y se vuelven a abrir tal cual. El historial de deshacer/rehacer no se guarda: empieza limpio al abrir.
 
 ---
 
@@ -158,13 +158,26 @@ Detalles de cómo quedó:
 
 **Objetivo:** los proyectos se guardan y se vuelven a abrir tal cual, y se puede trabajar con varios abiertos.
 
+**Implementada en la rama `feat/etapa-6` (2026-11-29).**
+
+Validación: 88 pruebas C++ (15 nuevas; la de MP3 se sigue omitiendo), 5 del addon en Node y `electron.exe` (el escenario ahora guarda, cierra y vuelve a abrir), 215 del editor y 15 E2E en Electron (4 nuevas, corridas dos veces seguidas). TypeScript y ESLint pasan.
+
+Cómo quedó:
+
+- **Formato** (`core/serialization/project_serializer`): `project.json` con `"format": "soundsgood-project"`, `"version": 1`, la frecuencia, el contador de ids y las fuentes y pistas con posiciones enteras en samples. Se escribe a un archivo temporal y luego se reemplaza, así que un fallo a la mitad no deja el archivo roto. Un archivo de una versión más nueva pide actualizar la app.
+- **Abrir** lee `project.json` y decodifica el audio en un hilo de trabajo (`openProject` ahora regresa una Promise). Si falta un archivo de `audio/`, el proyecto abre igual, sus clips quedan en silencio y la página lo avisa.
+- **Cuándo se guarda:** con el autoguardado activado (Configuración), cada 5 s si hay cambios y al salir de la página del proyecto. Siempre, sin importar el autoguardado: con Ctrl+S, al cerrar la pestaña, al mandar el proyecto a la papelera y al cerrar la app. El encabezado muestra "Guardado" o "Cambios sin guardar".
+- **Carpeta:** cada vez que se guarda, el editor le pasa al motor la carpeta actual, así que renombrar un proyecto abierto no rompe nada.
+- **Miniatura:** al guardar se calculan 60 picos de la mezcla (sin las pistas silenciadas) y se guardan en `meta.json` junto con la duración. Mis proyectos los dibuja; un proyecto vacío se ve como una línea plana.
+- **Pestañas:** cerrar una pestaña guarda y libera el proyecto del motor. Cada proyecto recuerda dónde quedó su cursor y su zoom; al cambiar de pestaña se pausa lo que sonaba.
+
 | # | Paso | Prueba |
 |---|---|---|
-| 6.1 | `project_serializer`: proyecto ↔ `project.json` con número de versión del formato | Catch2: ida y vuelta (guardar → abrir = mismo proyecto); JSON inválido da un error claro |
-| 6.2 | API `openProject` / `saveProject` / `closeProject` / `setActiveProject` | `node:test`: abrir, editar, guardar, cerrar, reabrir |
-| 6.3 | Autoguardado cada pocos segundos (según la configuración) y al cerrar una pestaña | Vitest con temporizadores simulados |
-| 6.4 | `meta.json` actualizado con duración y picos de la mezcla para las miniaturas de Inicio y Mis proyectos | Playwright: editar → volver a Inicio → la duración se actualiza |
-| 6.5 | Pestañas: cada una con su proyecto y su color; solo suena la activa | Playwright: dos proyectos abiertos, cambiar de pestaña conserva el estado de cada uno |
+| 6.1 | ✅ `project_serializer`: proyecto ↔ `project.json` con número de versión del formato | ✅ `project_serializer_tests.cpp`: ida y vuelta (mismo proyecto y mismo texto), ids nuevos sin repetir, posiciones de más de 32 bits, JSON inválido, otro formato, versión nueva y proyectos incoherentes dan errores claros |
+| 6.2 | ✅ API `openProject` / `saveProject` / `closeProject` / `setActiveProject` (más `listOpenProjects` y `getMixPeaks`) | ✅ `project_persistence_tests.cpp` y `engine-scenario.test.mjs` (`node:test`): abrir, editar, guardar, cerrar, reabrir; audio faltante; `project.json` dañado |
+| 6.3 | ✅ Autoguardado cada pocos segundos (según la configuración) y al cerrar una pestaña | ✅ Vitest con temporizadores simulados (`saving.test.tsx`) y `engine-controller.test.ts` |
+| 6.4 | ✅ `meta.json` actualizado con duración y picos de la mezcla para las miniaturas de Inicio y Mis proyectos | ✅ Playwright: editar → volver a Inicio → la duración se actualiza y `meta.json` tiene los picos. Catch2: los picos siguen al audio y a las pistas silenciadas |
+| 6.5 | ✅ Pestañas: cada una con su proyecto y su color; solo suena la activa | ✅ Playwright: dos proyectos abiertos, cambiar de pestaña conserva el clip y el cursor de cada uno y el anterior deja de sonar. Vitest: el zoom de cada pestaña |
 
 ---
 

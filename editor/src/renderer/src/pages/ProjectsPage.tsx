@@ -12,6 +12,7 @@ import { Waveform } from '../components/ui/Waveform'
 import { useAppData } from '../data/app-data'
 import { useOpenProjects } from '../data/open-projects'
 import type { ProjectSummary } from '../data/types'
+import { THUMBNAIL_PEAKS } from '../../../shared/engine'
 import { mockPeaks } from '../lib/mock-peaks'
 import { projectPath } from '../lib/routes'
 import { capitalize, formatDuration, formatTimeAgo } from '../lib/format'
@@ -38,6 +39,17 @@ function filterProjects(
     .sort((a, b) => b.modifiedAt.getTime() - a.modifiedAt.getTime())
 }
 
+/**
+ * La miniatura: los picos reales de la mezcla (se guardan con el proyecto desde
+ * la etapa 6), una línea plana si está vacío, o barras de ejemplo para los
+ * proyectos con audio que todavía no se han guardado con picos.
+ */
+function thumbnailPeaks(project: ProjectSummary): number[] {
+  if (project.peaks && project.peaks.length > 0) return project.peaks
+  if (project.durationSeconds === 0) return new Array(THUMBNAIL_PEAKS).fill(0)
+  return mockPeaks(project.id, THUMBNAIL_PEAKS)
+}
+
 export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.Element {
   const { projects, toggleFavorite, renameProject, moveToTrash } = useAppData()
   const { openProject, closeProject } = useOpenProjects()
@@ -53,9 +65,11 @@ export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.El
     navigate(projectPath(projectId))
   }
 
-  function trash(projectId: string): void {
-    // Un proyecto en la papelera no puede quedarse abierto en una pestaña.
+  async function trash(projectId: string): Promise<void> {
+    // Un proyecto en la papelera no puede quedarse abierto en una pestaña. Antes
+    // de moverlo se guarda y se cierra en el motor, para que sus cambios viajen con él.
     closeProject(projectId)
+    await window.engine.closeProject(projectId).catch(() => undefined)
     moveToTrash(projectId)
   }
 
@@ -99,7 +113,7 @@ export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.El
                 aria-label={`Abrir ${project.name}`}
               >
                 <span className={styles.thumb}>
-                  <Waveform peaks={mockPeaks(project.id, 60)} height={66} />
+                  <Waveform peaks={thumbnailPeaks(project)} height={66} />
                 </span>
               </button>
               <div className={styles.info}>
@@ -137,7 +151,7 @@ export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.El
                     {
                       label: 'Mover a la papelera',
                       danger: true,
-                      onSelect: () => trash(project.id)
+                      onSelect: () => void trash(project.id)
                     }
                   ]}
                 />

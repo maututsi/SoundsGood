@@ -60,6 +60,10 @@ export type EngineCommand =
 export interface EngineProjectState {
   canUndo: boolean
   canRedo: boolean
+  /** Hay cambios que todavía no se guardan en project.json. */
+  dirty: boolean
+  /** Archivos de audio/ que no se encontraron al abrir (sus clips suenan en silencio). */
+  missingFiles: string[]
   id: string
   sampleRate: number
   length: number
@@ -123,6 +127,16 @@ export interface ExampleSound {
   path: string
 }
 
+export interface SaveOptions {
+  onlyIfDirty?: boolean
+}
+
+/** Barras de la miniatura de cada proyecto (meta.json → peaks). */
+export const THUMBNAIL_PEAKS = 60
+
+/** Cada cuánto se guarda solo un proyecto con cambios (si el autoguardado está activado). */
+export const AUTOSAVE_INTERVAL_MS = 5000
+
 /** Formatos que el motor sabe leer (para el diálogo de abrir). */
 export const AUDIO_EXTENSIONS = ['wav', 'flac', 'ogg', 'mp3', 'aif', 'aiff']
 
@@ -132,6 +146,8 @@ export const ENGINE_CHANNELS = {
   undo: 'engine:undo',
   redo: 'engine:redo',
   openProject: 'engine:open-project',
+  saveProject: 'engine:save-project',
+  closeProject: 'engine:close-project',
   importFile: 'engine:import-file',
   chooseAndImport: 'engine:choose-and-import',
   getPeaks: 'engine:get-peaks',
@@ -161,8 +177,16 @@ export interface EngineBridge {
   undo(projectId: string): Promise<EngineProjectState>
   redo(projectId: string): Promise<EngineProjectState>
   getStatus(): Promise<EngineStatus>
-  /** Abre el proyecto en el motor (si ya estaba abierto, regresa su estado). */
+  /** Abre el proyecto en el motor, leyendo su project.json (si ya estaba abierto, regresa su estado). */
   openProject(projectId: string): Promise<EngineProjectState>
+  /**
+   * Guarda project.json y actualiza la duración y la miniatura en meta.json.
+   * Con `onlyIfDirty` no hace nada si no hay cambios. Regresa null si no guardó
+   * (sin cambios o el proyecto no está abierto).
+   */
+  saveProject(projectId: string, options?: SaveOptions): Promise<EngineProjectState | null>
+  /** Guarda (si hay cambios) y quita el proyecto del motor. */
+  closeProject(projectId: string): Promise<void>
   /** Importa un archivo como pista nueva. */
   importFile(projectId: string, path: string): Promise<EngineProjectState>
   /** Abre el diálogo para elegir audios y los importa. null si se canceló. */
