@@ -55,6 +55,7 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
     autosaveRef.current = autosave
   }, [autosave])
   const editing = useRef(false)
+  const editTurn = useRef(0)
   const currentProjectId = useRef(projectId)
   useEffect(() => {
     currentProjectId.current = projectId
@@ -213,6 +214,13 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
     async (work: () => Promise<EngineProjectState>) => {
       if (!enabled || importing || editing.current) return
       editing.current = true
+      const turn = ++editTurn.current
+      // Solo suelta el candado si nadie más lo tomó después.
+      const release = (): void => {
+        if (editTurn.current !== turn) return
+        editing.current = false
+        setProcessing(false)
+      }
       setProcessing(true)
       setError(null)
       try {
@@ -220,6 +228,9 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
         if (currentProjectId.current === projectId) setProjectState(updated)
         else if (autosaveRef.current)
           await window.engine.saveProject(projectId, { onlyIfDirty: true })
+        // La siguiente edición (p. ej. Ctrl+Y justo después de Ctrl+Z) ya puede
+        // empezar: no tiene que esperar a que se vuelva a leer la lista de proyectos.
+        release()
         await refreshProjects()
       } catch (cause) {
         if (currentProjectId.current !== projectId) return
@@ -231,8 +242,7 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
           /* conservar error */
         }
       } finally {
-        editing.current = false
-        setProcessing(false)
+        release()
       }
     },
     [enabled, importing, projectId, refreshProjects]
