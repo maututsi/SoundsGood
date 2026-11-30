@@ -44,6 +44,34 @@ async function main() {
   writeWav(wav, 2)
 
   result.output = addon.startOutput(true)
+
+  // Dispositivos: la lista depende de la computadora (en el CI puede estar vacía),
+  // así que se revisa su forma; un nombre que no existe siempre da error.
+  const devices = addon.listDevices()
+  const errorOf = (fn) => {
+    try {
+      fn()
+      return null
+    } catch (error) {
+      return error.message
+    }
+  }
+  result.devices = {
+    list: devices,
+    missingOutputError: errorOf(() => addon.setOutputDevice('Bocina que no existe 123')),
+    missingInputError: errorOf(() => addon.setInputDevice('Micrófono que no existe 123')),
+    badArgumentError: errorOf(() => addon.setOutputDevice(42)),
+    // Vacío = el predeterminado de Windows: siempre se acepta.
+    defaultOutput: addon.setOutputDevice(''),
+    defaultInputError: errorOf(() => addon.setInputDevice('')),
+    // Elegir uno que sí existe (si hay) queda guardado en la lista.
+    chosen: null
+  }
+  if (devices.inputs.length > 0) {
+    addon.setInputDevice(devices.inputs[0])
+    result.devices.chosen = { expected: devices.inputs[0], input: addon.listDevices().input }
+    addon.setInputDevice('')
+  }
   result.opened = await addon.openProject('p1', projectFolder)
 
   const imported = await addon.importFile('p1', wav)

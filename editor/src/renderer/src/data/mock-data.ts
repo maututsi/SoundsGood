@@ -130,7 +130,9 @@ export function createMockData(now: Date = new Date()): AppData {
       appearance: 'auto',
       saveFolder: 'C:\\Users\\jason\\Documents\\SoundsGood',
       autosave: true,
-      tooltips: true
+      tooltips: true,
+      outputDevice: '',
+      inputDevice: ''
     },
     saveFolderLabel: 'Documentos > SoundsGood'
   }

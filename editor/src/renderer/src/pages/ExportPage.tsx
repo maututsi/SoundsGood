@@ -7,7 +7,6 @@ import {
   EXPORT_FORMATS,
   EXPORT_QUALITIES,
   FORMAT_NAMES,
-  QUALITY_NAMES,
   formatSize,
   qualityDetail,
   type ExportFolder,
@@ -22,6 +21,8 @@ import { Select } from '../components/ui/Select'
 import { useAppData } from '../data/app-data'
 import { useEngineStatus } from '../data/engine-status'
 import { useOpenProjects } from '../data/open-projects'
+import { useT } from '../data/preferences'
+import type { MessageKey, Translate } from '../i18n'
 import { formatDuration } from '../lib/format'
 import { projectPath } from '../lib/routes'
 import styles from './ExportPage.module.css'
@@ -39,6 +40,19 @@ function errorMessage(cause: unknown): string {
   return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
 
+const QUALITY_KEYS: Record<ExportQuality, MessageKey> = {
+  light: 'export.light',
+  recommended: 'export.recommended',
+  maximum: 'export.maximum'
+}
+
+/** El detalle del nivel ("24 bits", "192 kbps"…), con las palabras traducidas. */
+function detailText(format: ExportFormat, level: ExportQuality, t: Translate): string {
+  if (level === 'maximum' && format === 'wav') return t('export.wavMaximum')
+  if (level === 'maximum' && format === 'flac') return t('export.flacMaximum')
+  return qualityDetail(format, level)
+}
+
 function fileNameOf(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
 }
@@ -51,6 +65,7 @@ export function ExportPage(): React.JSX.Element {
   const engineStatus = useEngineStatus()
   const engineReady = engineStatus?.available === true
   const project = projects.find((item) => item.id === projectId)
+  const t = useT()
 
   const [state, setState] = useState<EngineProjectState | null>(null)
   const [format, setFormat] = useState<ExportFormat>('wav')
@@ -121,9 +136,9 @@ export function ExportPage(): React.JSX.Element {
   if (!project) {
     return (
       <>
-        <PageHeader title="No se encontró el proyecto" size="md" />
+        <PageHeader title={t('project.notFound')} size="md" />
         <p className={styles.notice}>
-          Puede que se haya borrado o movido. <Link to="/proyectos">Ver mis proyectos</Link>
+          {t('project.notFoundHint')} <Link to="/proyectos">{t('project.seeProjects')}</Link>
         </p>
       </>
     )
@@ -131,7 +146,7 @@ export function ExportPage(): React.JSX.Element {
 
   const sizes = estimate?.format === format ? estimate.sizes : null
   const sizeText = (level: ExportQuality): string =>
-    sizes ? `≈ ${formatSize(sizes[level])}` : 'Calculando…'
+    sizes ? `≈ ${formatSize(sizes[level])}` : t('export.calculating')
   const empty = state !== null && length === 0
   const canExport =
     engineReady &&
@@ -170,38 +185,28 @@ export function ExportPage(): React.JSX.Element {
   return (
     <>
       <PageHeader
-        title="Compartir tu audio"
-        subtitle="Elige la forma en la que quieres exportar tu audio"
+        title={t('export.title')}
+        subtitle={t('export.subtitle')}
         size="md"
         leading={
-          <Link
-            to={projectPath(projectId)}
-            className={styles.back}
-            aria-label="Regresar al proyecto"
-          >
+          <Link to={projectPath(projectId)} className={styles.back} aria-label={t('export.back')}>
             <ArrowLeft size={28} strokeWidth={1.5} aria-hidden="true" />
           </Link>
         }
       />
 
       {engineStatus?.available === false && (
-        <p className={styles.notice}>
-          El motor de audio no está disponible, así que por ahora no se puede exportar.
-        </p>
+        <p className={styles.notice}>{t('export.engineUnavailable')}</p>
       )}
-      {empty && (
-        <p className={styles.notice}>
-          Este proyecto todavía no tiene audio. Agrega o graba algo para poder exportarlo.
-        </p>
-      )}
+      {empty && <p className={styles.notice}>{t('export.emptyProject')}</p>}
 
       <div className={styles.layout}>
         <Card as="section" padding="md" className={styles.config} aria-labelledby="export-config">
           <h2 id="export-config" className={styles.cardTitle}>
-            Configuración
+            {t('export.settings')}
           </h2>
 
-          <div className={styles.qualities} role="radiogroup" aria-label="Calidad">
+          <div className={styles.qualities} role="radiogroup" aria-label={t('export.quality')}>
             {EXPORT_QUALITIES.map((level) => (
               <button
                 key={level}
@@ -214,8 +219,8 @@ export function ExportPage(): React.JSX.Element {
                 disabled={exporting}
                 onClick={() => setQuality(level)}
               >
-                <span className={styles.qualityName}>{QUALITY_NAMES[level]}</span>
-                <span className={styles.qualityDetail}>{qualityDetail(format, level)}</span>
+                <span className={styles.qualityName}>{t(QUALITY_KEYS[level])}</span>
+                <span className={styles.qualityDetail}>{detailText(format, level, t)}</span>
                 <span className={styles.qualitySize} data-testid={`size-${level}`}>
                   {sizeText(level)}
                 </span>
@@ -225,7 +230,7 @@ export function ExportPage(): React.JSX.Element {
 
           <div className={styles.fields}>
             <label className={styles.field}>
-              <span className={styles.label}>Nombre del archivo</span>
+              <span className={styles.label}>{t('export.fileName')}</span>
               <input
                 className={styles.input}
                 value={fileName}
@@ -237,24 +242,24 @@ export function ExportPage(): React.JSX.Element {
 
             <div className={styles.field}>
               <span className={styles.label} id="export-folder-label">
-                Guardar en
+                {t('export.saveIn')}
               </span>
               <div className={styles.folder} aria-labelledby="export-folder-label" role="group">
                 <span className={styles.folderPath} title={folder?.path}>
                   {folder?.label ?? '…'}
                 </span>
                 <Button size="sm" disabled={exporting} onClick={() => void chooseFolder()}>
-                  Cambiar
+                  {t('common.change')}
                 </Button>
               </div>
             </div>
 
             <div className={styles.field}>
               <span className={styles.label} aria-hidden="true">
-                Formato de salida
+                {t('export.outputFormat')}
               </span>
               <Select
-                label="Formato de salida"
+                label={t('export.outputFormat')}
                 className={styles.format}
                 options={EXPORT_FORMATS.map((value) => ({ value, label: `.${value}` }))}
                 value={format}
@@ -267,31 +272,31 @@ export function ExportPage(): React.JSX.Element {
 
         <Card as="aside" padding="md" className={styles.summary} aria-labelledby="export-summary">
           <h2 id="export-summary" className={styles.summaryTitle}>
-            Resumen
+            {t('export.summary')}
           </h2>
           <dl className={styles.rows}>
             <div>
-              <dt>Proyecto</dt>
+              <dt>{t('export.project')}</dt>
               <dd>{project.name}</dd>
             </div>
             <div>
-              <dt>Duración</dt>
+              <dt>{t('export.duration')}</dt>
               <dd>{state ? formatDuration(length / state.sampleRate) : '…'}</dd>
             </div>
             <div>
-              <dt>Formato</dt>
+              <dt>{t('export.format')}</dt>
               <dd>{FORMAT_NAMES[format]}</dd>
             </div>
             <div>
-              <dt>Calidad</dt>
+              <dt>{t('export.quality')}</dt>
               <dd>
                 {/* Si no cabe, se corta en el "•" y no a la mitad del detalle. */}
-                <span className={styles.nowrap}>{QUALITY_NAMES[quality]} •</span>{' '}
-                <span className={styles.nowrap}>{qualityDetail(format, quality)}</span>
+                <span className={styles.nowrap}>{t(QUALITY_KEYS[quality])} •</span>{' '}
+                <span className={styles.nowrap}>{detailText(format, quality, t)}</span>
               </dd>
             </div>
             <div className={styles.total}>
-              <dt>Tamaño aprox.</dt>
+              <dt>{t('export.size')}</dt>
               <dd>{sizes ? formatSize(sizes[quality]) : '…'}</dd>
             </div>
           </dl>
@@ -301,7 +306,7 @@ export function ExportPage(): React.JSX.Element {
               <div
                 className={styles.bar}
                 role="progressbar"
-                aria-label="Exportando"
+                aria-label={t('export.exporting')}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(phase.fraction * 100)}
@@ -309,9 +314,9 @@ export function ExportPage(): React.JSX.Element {
                 <span style={{ width: `${phase.fraction * 100}%` }} />
               </div>
               <div className={styles.progressRow}>
-                <span>Exportando… {Math.round(phase.fraction * 100)} %</span>
+                <span>{t('export.progress', { percent: Math.round(phase.fraction * 100) })}</span>
                 <Button size="sm" variant="link" onClick={() => void window.engine.cancelExport()}>
-                  Cancelar
+                  {t('common.cancel')}
                 </Button>
               </div>
             </div>
@@ -324,14 +329,14 @@ export function ExportPage(): React.JSX.Element {
               disabled={!canExport}
               onClick={() => void startExport()}
             >
-              Exportar ahora
+              {t('export.now')}
             </Button>
           )}
 
           {phase.kind === 'done' && (
             <div className={styles.result} role="status">
               <p>
-                Listo: se guardó <strong>{fileNameOf(phase.path)}</strong> (
+                {t('export.done')} <strong>{fileNameOf(phase.path)}</strong> (
                 {formatSize(phase.bytes)}
                 ).
               </p>
@@ -340,13 +345,13 @@ export function ExportPage(): React.JSX.Element {
                 icon={<FolderOpen size={16} strokeWidth={1.5} />}
                 onClick={() => void window.engine.showExportedFile(phase.path)}
               >
-                Mostrar en la carpeta
+                {t('export.showInFolder')}
               </Button>
             </div>
           )}
           {phase.kind === 'canceled' && (
             <p className={styles.result} role="status">
-              Se canceló la exportación. No se guardó ningún archivo.
+              {t('export.canceled')}
             </p>
           )}
           {phase.kind === 'error' && (

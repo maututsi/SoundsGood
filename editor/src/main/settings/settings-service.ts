@@ -3,7 +3,14 @@
 
 import { relative, isAbsolute, sep } from 'node:path'
 
-import type { Appearance, Settings, SettingsState, SettingsUpdate } from '../../shared/projects'
+import {
+  LANGUAGES,
+  type Appearance,
+  type Language,
+  type Settings,
+  type SettingsState,
+  type SettingsUpdate
+} from '../../shared/projects'
 import { readJson, writeJsonAtomic } from '../storage/json-file'
 
 export interface SettingsServiceOptions {
@@ -29,7 +36,9 @@ export function defaultSettings(documentsDir: string): Settings {
     appearance: 'auto',
     saveFolder: `${documentsDir}${sep}SoundsGood`,
     autosave: true,
-    tooltips: true
+    tooltips: true,
+    outputDevice: '',
+    inputDevice: ''
   }
 }
 
@@ -39,13 +48,15 @@ export function parseSettings(value: unknown, defaults: Settings): Settings {
   if (typeof value !== 'object' || value === null) return settings
   const v = value as Record<string, unknown>
 
-  if (v.language === 'es-MX') settings.language = v.language
+  if (LANGUAGES.includes(v.language as Language)) settings.language = v.language as Language
   if (APPEARANCES.includes(v.appearance as Appearance))
     settings.appearance = v.appearance as Appearance
   if (typeof v.saveFolder === 'string' && isAbsolute(v.saveFolder))
     settings.saveFolder = v.saveFolder
   if (typeof v.autosave === 'boolean') settings.autosave = v.autosave
   if (typeof v.tooltips === 'boolean') settings.tooltips = v.tooltips
+  if (typeof v.outputDevice === 'string') settings.outputDevice = v.outputDevice
+  if (typeof v.inputDevice === 'string') settings.inputDevice = v.inputDevice
   return settings
 }
 

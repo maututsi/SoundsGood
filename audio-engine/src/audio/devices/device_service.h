@@ -30,7 +30,11 @@ namespace soundsgood::audio
         explicit device_service(double sample_rate);
         ~device_service();
 
-        output_info start(juce::AudioSource& source, bool force_virtual);
+        /**
+         * `device_name`: la salida que se quiere (vacío = la predeterminada de
+         * Windows). Si no se puede abrir, se usa la predeterminada.
+         */
+        output_info start(juce::AudioSource& source, bool force_virtual, const std::string& device_name = {});
         void stop();
 
     private:

@@ -1,6 +1,7 @@
 import { FastForward, Pause, Play, Rewind } from 'lucide-react'
 
 import type { TransportState } from '../../../../shared/engine'
+import { useT } from '../../data/preferences'
 import { formatDuration } from '../../lib/format'
 import { Card } from '../ui/Card'
 import { IconButton } from '../ui/IconButton'
@@ -25,9 +26,10 @@ export function TransportBar({
   const length = transport ? transport.length / rate : 0
   const playing = transport?.playing ?? false
   const empty = length <= 0
+  const t = useT()
 
   return (
-    <Card className={styles.bar} padding="none" aria-label="Reproducción" as="section">
+    <Card className={styles.bar} padding="none" aria-label={t('transport.label')} as="section">
       <p className={styles.time} aria-live="off">
         <span className={styles.current} data-testid="transport-position">
           {formatDuration(position)}
@@ -38,7 +40,7 @@ export function TransportBar({
         <IconButton
           variant="ghost"
           size="lg"
-          label={`Retroceder ${SKIP_SECONDS} segundos`}
+          label={t('transport.rewind', { seconds: SKIP_SECONDS })}
           icon={<Rewind size={20} fill="currentColor" />}
           disabled={empty}
           onClick={() => onSkip(-SKIP_SECONDS)}
@@ -47,7 +49,8 @@ export function TransportBar({
           variant="orb"
           size="lg"
           className={styles.play}
-          label={playing ? 'Pausar' : 'Reproducir'}
+          label={playing ? t('transport.pause') : t('transport.play')}
+          tip={t('tips.play')}
           icon={
             playing ? (
               <Pause size={26} fill="currentColor" />
@@ -61,7 +64,7 @@ export function TransportBar({
         <IconButton
           variant="ghost"
           size="lg"
-          label={`Adelantar ${SKIP_SECONDS} segundos`}
+          label={t('transport.forward', { seconds: SKIP_SECONDS })}
           icon={<FastForward size={20} fill="currentColor" />}
           disabled={empty}
           onClick={() => onSkip(SKIP_SECONDS)}

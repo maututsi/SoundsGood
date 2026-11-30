@@ -43,12 +43,38 @@ namespace soundsgood::audio
 
     output_info audio_engine::start_output(bool force_virtual)
     {
-        return output_.start(mixer_, force_virtual);
+        force_virtual_ = force_virtual;
+        current_output_ = output_.start(mixer_, force_virtual, output_device_);
+        output_started_ = true;
+        return current_output_;
     }
 
     void audio_engine::stop_output()
     {
         output_.stop();
+        output_started_ = false;
+        current_output_ = {};
+    }
+
+    output_info audio_engine::set_output_device(const std::string& name)
+    {
+        if (!name.empty() && !contains_device(list_devices().outputs, name))
+            throw engine_error("No se encontró la salida de audio \"" + name +
+                               "\". Puede que se haya desconectado.");
+        output_device_ = name;
+        // Con la salida virtual (pruebas) no hay nada que volver a abrir.
+        if (output_started_ && !force_virtual_)
+            current_output_ = output_.start(mixer_, false, output_device_);
+        return current_output_;
+    }
+
+    void audio_engine::set_input_device(const std::string& name)
+    {
+        if (recorder_.recording())
+            throw engine_error("No se puede cambiar el micrófono mientras se graba.");
+        if (!name.empty() && !contains_device(list_devices().inputs, name))
+            throw engine_error("No se encontró el micrófono \"" + name + "\". Puede que se haya desconectado.");
+        input_device_ = name;
     }
 
     const core::project& audio_engine::open_project(const std::string& project_id, const std::string& folder)
@@ -384,7 +410,7 @@ namespace soundsgood::audio
         recording_file_ = takes_folder_.getChildFile("toma-" + juce::String(next_take_) + ".wav");
         // El recorder necesita la frecuencia y los canales del micrófono, así que
         // primero se abre la entrada; sus bloques se ignoran hasta que el recorder empieza.
-        const input_info info = input_.start(recorder_, simulated);
+        const input_info info = input_.start(recorder_, simulated, input_device_);
         try
         {
             recorder_.start(recording_file_, info.sample_rate, info.channels);

@@ -31,7 +31,9 @@ describe('settings', () => {
       appearance: 'auto',
       saveFolder: join(documentsDir, 'SoundsGood'),
       autosave: true,
-      tooltips: true
+      tooltips: true,
+      outputDevice: '',
+      inputDevice: ''
     })
     expect(saveFolderLabel).toBe('Documentos > SoundsGood')
   })
@@ -61,6 +63,17 @@ describe('settings', () => {
     expect(settings.autosave).toBe(true)
     expect(settings.saveFolder).toBe(join(documentsDir, 'SoundsGood'))
     expect(settings.tooltips).toBe(false)
+  })
+
+  it('guarda la salida y el micrófono elegidos; si no son texto usa los predeterminados', async () => {
+    await create().update({ outputDevice: 'Audífonos (USB Audio)', inputDevice: 'Micrófono USB' })
+    expect((await create().get()).settings).toMatchObject({
+      outputDevice: 'Audífonos (USB Audio)',
+      inputDevice: 'Micrófono USB'
+    })
+
+    await writeFile(file, JSON.stringify({ outputDevice: 3, inputDevice: null }))
+    expect((await create().get()).settings).toMatchObject({ outputDevice: '', inputDevice: '' })
   })
 
   it('con un archivo dañado arranca con los valores por defecto', async () => {

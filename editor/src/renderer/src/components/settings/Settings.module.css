@@ -1,0 +1,64 @@
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: var(--space-4) 0;
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-line);
+}
+
+.description {
+  margin-top: 2px;
+  color: var(--color-text-secondary);
+}
+
+.control {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  max-width: 55%;
+}
+
+.control select {
+  max-width: 100%;
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.shortcuts {
+  margin: 0;
+}
+
+.combos {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.combo {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.key {
+  min-width: 28px;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: 0 1px 0 var(--color-line-strong);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.soon {
+  padding: var(--space-4) 0;
+  color: var(--color-text-secondary);
+}

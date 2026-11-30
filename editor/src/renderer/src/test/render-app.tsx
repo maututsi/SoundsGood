@@ -10,7 +10,7 @@ import { createMockData } from '../data/mock-data'
 import { clearPeaksCache } from '../engine/usePeaks'
 import type { AppData } from '../data/types'
 import { createFakeBackend, type FakeBackend, type FakeBackendOptions } from './fake-backend'
-import { createFakeEngine, type FakeEngine } from './fake-engine'
+import { createFakeEngine, type FakeEngine, type FakeEngineOptions } from './fake-engine'
 
 /** Fecha fija de las pruebas: miércoles 9 de septiembre de 2026, 12:00. */
 export const TEST_NOW = new Date(2026, 8, 9, 12, 0, 0)
@@ -40,6 +40,8 @@ export interface RenderAppOptions {
   fakeIntervals?: boolean
   /** Cuenta, biblioteca y Tus audios del servidor (por defecto, con sesión de Jason Duval). */
   server?: FakeBackendOptions
+  /** Salidas y micrófonos del motor falso. */
+  devices?: FakeEngineOptions['devices']
 }
 
 export interface RenderAppResult extends RenderResult {
@@ -64,7 +66,8 @@ export function renderApp({
   recordingError,
   nextExportFolder,
   fakeIntervals = false,
-  server: serverOptions
+  server: serverOptions,
+  devices
 }: RenderAppOptions = {}): RenderAppResult {
   vi.useFakeTimers({
     toFake: fakeIntervals ? ['Date', 'setInterval', 'clearInterval'] : ['Date']
@@ -76,7 +79,8 @@ export function renderApp({
     status: engine,
     chosenFiles,
     recordingError,
-    nextExportFolder
+    nextExportFolder,
+    devices
   })
   vi.stubGlobal('engine', fakeEngine)
   const server = createFakeBackend(serverOptions)

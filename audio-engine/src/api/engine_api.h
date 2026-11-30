@@ -94,6 +94,17 @@ namespace soundsgood::api
         bool virtual_device = false;
     };
 
+    /** Dispositivos de audio disponibles y los elegidos (vacío = el predeterminado de Windows). */
+    struct devices_state
+    {
+        std::vector<std::string> outputs;
+        std::vector<std::string> inputs;
+        std::string default_output;
+        std::string default_input;
+        std::string output;
+        std::string input;
+    };
+
     struct input_state
     {
         std::string device_name;
@@ -169,6 +180,13 @@ namespace soundsgood::api
 
         output_state start_output(bool force_virtual);
         void stop_output();
+
+        /** Busca las salidas y micrófonos de la computadora. Hilo principal. */
+        devices_state list_devices() const;
+        /** Elige la salida (vacío = predeterminada). Lanza un error claro si no existe. */
+        output_state set_output_device(const std::string& name);
+        /** Elige el micrófono (vacío = predeterminado). Lanza un error claro si no existe. */
+        void set_input_device(const std::string& name);
 
         /** Abre el proyecto (leyendo project.json si existe). En la app se usa prepare_open + finish_open. */
         project_state open_project(const std::string& project_id, const std::string& folder);

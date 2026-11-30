@@ -6,6 +6,7 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Modal } from '../components/ui/Modal'
 import { useAppData } from '../data/app-data'
+import { useT } from '../data/preferences'
 import { daysUntilPurge } from '../../../shared/projects'
 import { formatDeletedDate, formatDuration } from '../lib/format'
 import styles from './TrashPage.module.css'
@@ -13,17 +14,18 @@ import styles from './TrashPage.module.css'
 /** A partir de cuántos días restantes se marca en rojo. */
 const URGENT_DAYS = 5
 
-const KIND_LABEL = { project: 'Proyecto', sound: 'Sonido' } as const
+const KIND_LABEL = { project: 'trash.project', sound: 'trash.sound' } as const
 
 export function TrashPage({ now = new Date() }: { now?: Date }): React.JSX.Element {
   const { trash, trashRetentionDays, restoreFromTrash, deleteForever, emptyTrash } = useAppData()
   const [confirmingEmpty, setConfirmingEmpty] = useState(false)
+  const t = useT()
 
   return (
     <>
       <PageHeader
-        title="Papelera"
-        subtitle={`Lo que borras se queda aquí durante ${trashRetentionDays} días. Puedes recuperarlo cuando quieras.`}
+        title={t('trash.title')}
+        subtitle={t('trash.subtitle', { days: trashRetentionDays })}
         actions={
           <Button
             variant="danger-outline"
@@ -32,23 +34,23 @@ export function TrashPage({ now = new Date() }: { now?: Date }): React.JSX.Eleme
             disabled={trash.length === 0}
             onClick={() => setConfirmingEmpty(true)}
           >
-            Vaciar papelera
+            {t('trash.empty')}
           </Button>
         }
       />
 
       <Card className={styles.card}>
         {trash.length === 0 ? (
-          <p className={styles.empty}>La papelera está vacía.</p>
+          <p className={styles.empty}>{t('trash.isEmpty')}</p>
         ) : (
           <table className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">Nombre</th>
-                <th scope="col">Borrado</th>
-                <th scope="col">Se elimina en</th>
+                <th scope="col">{t('trash.name')}</th>
+                <th scope="col">{t('trash.deleted')}</th>
+                <th scope="col">{t('trash.purgedIn')}</th>
                 <th scope="col">
-                  <span className="visually-hidden">Acciones</span>
+                  <span className="visually-hidden">{t('trash.actions')}</span>
                 </th>
               </tr>
             </thead>
@@ -64,29 +66,29 @@ export function TrashPage({ now = new Date() }: { now?: Date }): React.JSX.Eleme
                         <div>
                           <p>{item.name}</p>
                           <p className={styles.meta}>
-                            {KIND_LABEL[item.kind]} · {formatDuration(item.durationSeconds)}
+                            {t(KIND_LABEL[item.kind])} · {formatDuration(item.durationSeconds)}
                           </p>
                         </div>
                       </div>
                     </td>
-                    <td className={styles.muted}>{formatDeletedDate(item.deletedAt, now)}</td>
+                    <td className={styles.muted}>{formatDeletedDate(item.deletedAt, now, t)}</td>
                     <td className={days <= URGENT_DAYS ? styles.urgent : styles.muted}>
-                      {days === 1 ? '1 día' : `${days} días`}
+                      {t('trash.days', { count: days })}
                     </td>
                     <td>
                       <div className={styles.actions}>
                         <Button
-                          aria-label={`Restaurar ${item.name}`}
+                          aria-label={t('trash.restoreItem', { name: item.name })}
                           onClick={() => restoreFromTrash(item.id)}
                         >
-                          Restaurar
+                          {t('trash.restore')}
                         </Button>
                         <Button
                           variant="danger-link"
-                          aria-label={`Eliminar ${item.name} para siempre`}
+                          aria-label={t('trash.deleteItem', { name: item.name })}
                           onClick={() => deleteForever(item.id)}
                         >
-                          Eliminar para siempre
+                          {t('trash.deleteForever')}
                         </Button>
                       </div>
                     </td>
@@ -101,11 +103,11 @@ export function TrashPage({ now = new Date() }: { now?: Date }): React.JSX.Eleme
       <Modal
         open={confirmingEmpty}
         onClose={() => setConfirmingEmpty(false)}
-        title="¿Vaciar la papelera?"
-        description={`Se eliminarán para siempre ${trash.length === 1 ? '1 elemento' : `${trash.length} elementos`}. Esto no se puede deshacer.`}
+        title={t('trash.confirmTitle')}
+        description={t('trash.confirmText', { count: trash.length })}
       >
         <div className={styles.confirmActions}>
-          <Button onClick={() => setConfirmingEmpty(false)}>Cancelar</Button>
+          <Button onClick={() => setConfirmingEmpty(false)}>{t('common.cancel')}</Button>
           <Button
             variant="danger-outline"
             onClick={() => {
@@ -113,7 +115,7 @@ export function TrashPage({ now = new Date() }: { now?: Date }): React.JSX.Eleme
               setConfirmingEmpty(false)
             }}
           >
-            Vaciar papelera
+            {t('trash.empty')}
           </Button>
         </div>
       </Modal>

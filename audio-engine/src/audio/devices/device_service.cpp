@@ -17,7 +17,7 @@ namespace soundsgood::audio
         stop();
     }
 
-    output_info device_service::start(juce::AudioSource& source, bool force_virtual)
+    output_info device_service::start(juce::AudioSource& source, bool force_virtual, const std::string& device_name)
     {
         stop();
         source_ = &source;
@@ -30,6 +30,7 @@ namespace soundsgood::audio
         juce::AudioDeviceManager::AudioDeviceSetup preferred;
         preferred.sampleRate = sample_rate_;
         preferred.bufferSize = 512;
+        preferred.outputDeviceName = juce::String(device_name);
 
         const juce::String error = manager_->initialise(0, 2, nullptr, true, {}, &preferred);
         juce::AudioIODevice* device = manager_->getCurrentAudioDevice();

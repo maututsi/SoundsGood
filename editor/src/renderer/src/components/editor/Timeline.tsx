@@ -7,10 +7,12 @@ import type {
   EngineProjectState,
   TransportState
 } from '../../../../shared/engine'
+import { useT } from '../../data/preferences'
 import { PEAK_SAMPLES, usePeaks } from '../../engine/usePeaks'
 import { useElementWidth } from '../../engine/useElementWidth'
 import { formatDuration } from '../../lib/format'
 import { pixelsPerSecond, rulerTicks, secondsAt } from '../../lib/timeline'
+import { Tooltip } from '../ui/Tooltip'
 import { WaveformCanvas } from './WaveformCanvas'
 import styles from './Timeline.module.css'
 
@@ -98,6 +100,7 @@ export function Timeline({
   onExecute,
   zoom
 }: TimelineProps): React.JSX.Element {
+  const t = useT()
   const lanesRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const width = Math.max(0, useElementWidth(viewportRef) - 72)
@@ -134,21 +137,22 @@ export function Timeline({
           <div className={styles.gutterColumn}>
             {project.tracks.map((track) => (
               <div key={track.id} className={styles.gutterCell}>
+                <Tooltip text={t('tips.mute')} placement="top">
+                  <button
+                    type="button"
+                    className={styles.mute}
+                    aria-label={t('timeline.mute', { name: track.name })}
+                    aria-pressed={track.muted}
+                    onClick={() =>
+                      onExecute({ type: 'set_track_mute', trackId: track.id, muted: !track.muted })
+                    }
+                  >
+                    <VolumeX size={18} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                </Tooltip>
                 <button
                   type="button"
-                  className={styles.mute}
-                  aria-label={`Silenciar ${track.name}`}
-                  title="Silenciar pista"
-                  aria-pressed={track.muted}
-                  onClick={() =>
-                    onExecute({ type: 'set_track_mute', trackId: track.id, muted: !track.muted })
-                  }
-                >
-                  <VolumeX size={18} strokeWidth={1.5} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Borrar pista ${track.name}`}
+                  aria-label={t('timeline.deleteTrack', { name: track.name })}
                   onClick={() => onExecute({ type: 'remove_track', trackId: track.id })}
                 >
                   ×
@@ -192,7 +196,7 @@ export function Timeline({
                   }
                 }}
                 role="group"
-                aria-label={`Pista ${track.name}`}
+                aria-label={t('timeline.track', { name: track.name })}
               >
                 {track.clips.map((clip) => (
                   <Clip

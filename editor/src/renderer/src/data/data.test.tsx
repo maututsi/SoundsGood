@@ -102,7 +102,9 @@ describe('AppDataProvider', () => {
           appearance: 'auto',
           saveFolder: 'C:\\Docs\\SoundsGood',
           autosave: true,
-          tooltips: true
+          tooltips: true,
+          outputDevice: '',
+          inputDevice: ''
         },
         saveFolderLabel: 'Documentos > SoundsGood'
       }
@@ -131,7 +133,9 @@ describe('AppDataProvider', () => {
             appearance: 'auto',
             saveFolder: 'C:\\x',
             autosave: true,
-            tooltips: true
+            tooltips: true,
+            outputDevice: '',
+            inputDevice: ''
           },
           saveFolderLabel: 'x'
         }

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 
+import { usePreferences } from '../../data/preferences'
 import { useElementWidth } from '../../engine/useElementWidth'
 import { barsFromPeaks } from '../../lib/timeline'
 import styles from './WaveformCanvas.module.css'
@@ -26,6 +27,7 @@ export function WaveformCanvas({
 }: WaveformCanvasProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const width = useElementWidth(canvasRef)
+  const { theme } = usePreferences()
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current
@@ -47,7 +49,9 @@ export function WaveformCanvas({
       length,
       Math.floor(width / (BAR_WIDTH + BAR_GAP))
     )
-    context.fillStyle = WAVE_COLOR
+    // El color sigue al tema (--color-wave en styles/tokens.css).
+    context.fillStyle =
+      getComputedStyle(canvas).getPropertyValue('--color-wave').trim() || WAVE_COLOR
     bars.forEach((amplitude, index) => {
       const barHeight = Math.max(2, amplitude * height)
       context.beginPath()
@@ -60,7 +64,7 @@ export function WaveformCanvas({
       )
       context.fill()
     })
-  }, [peaks, samplesPerPeak, sourceStart, length, width])
+  }, [peaks, samplesPerPeak, sourceStart, length, width, theme])
 
   return <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />
 }

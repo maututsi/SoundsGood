@@ -616,6 +616,48 @@ namespace
         });
     }
 
+    Napi::Array string_array(Napi::Env env, const std::vector<std::string>& values)
+    {
+        Napi::Array result = Napi::Array::New(env, values.size());
+        for (uint32_t i = 0; i < values.size(); ++i)
+            result.Set(i, values[i]);
+        return result;
+    }
+
+    Napi::Value list_devices(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            const auto devices = require_engine(info.Env()).list_devices();
+            Napi::Object result = Napi::Object::New(info.Env());
+            result.Set("outputs", string_array(info.Env(), devices.outputs));
+            result.Set("inputs", string_array(info.Env(), devices.inputs));
+            result.Set("defaultOutput", devices.default_output);
+            result.Set("defaultInput", devices.default_input);
+            result.Set("output", devices.output);
+            result.Set("input", devices.input);
+            return result;
+        });
+    }
+
+    Napi::Value set_output_device(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            const auto output = require_engine(info.Env()).set_output_device(string_arg(info, 0, "deviceName"));
+            Napi::Object result = Napi::Object::New(info.Env());
+            result.Set("deviceName", output.device_name);
+            result.Set("virtualDevice", output.virtual_device);
+            return result;
+        });
+    }
+
+    Napi::Value set_input_device(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            require_engine(info.Env()).set_input_device(string_arg(info, 0, "deviceName"));
+            return info.Env().Undefined();
+        });
+    }
+
     Napi::Value open_project(const Napi::CallbackInfo& info)
     {
         return guarded(info, [&]() -> Napi::Value {
@@ -1178,6 +1220,9 @@ Napi::Object Init(Napi::Env env, Napi::Object exports)
 
     exports.Set("getVersion", Napi::Function::New(env, get_version, "getVersion"));
     exports.Set("startOutput", Napi::Function::New(env, start_output, "startOutput"));
+    exports.Set("listDevices", Napi::Function::New(env, list_devices, "listDevices"));
+    exports.Set("setOutputDevice", Napi::Function::New(env, set_output_device, "setOutputDevice"));
+    exports.Set("setInputDevice", Napi::Function::New(env, set_input_device, "setInputDevice"));
     exports.Set("openProject", Napi::Function::New(env, open_project, "openProject"));
     exports.Set("getProject", Napi::Function::New(env, get_project, "getProject"));
     exports.Set("saveProject", Napi::Function::New(env, save_project, "saveProject"));

@@ -32,6 +32,23 @@
   --color-danger-strong: #ff0004;
   --color-record: #ff8888;
   --color-track: #d4cfde;
+  --color-text-soft: #3d3a45;
+  --color-ink-hover: #2a2733;
+  --color-slider-thumb: #c9c7cf;
+  /* Superficie de tarjetas, botones y campos (blanca en el tema claro). */
+  --color-surface: #ffffff;
+  /* Tinte para hovers y bordes suaves: se mezcla con transparente. */
+  --color-tint: #17151f;
+  --surface-hover: #faf9fc;
+  --surface-danger: #fff5f5;
+  --surface-tabs: rgba(250, 250, 252, 0.85);
+  --gradient-thumb: linear-gradient(90deg, #efe9f0, #ebe8f2);
+
+  /* Manchas de color del fondo */
+  --blob-pink: rgba(255, 179, 222, 0.75);
+  --blob-lilac: rgba(199, 181, 255, 0.5);
+  --blob-mint: rgba(170, 235, 205, 0.7);
+  --blob-light: rgba(255, 255, 255, 0.8);
 
   /* Superficies de vidrio */
   --surface-glass: rgba(255, 255, 255, 0.5);
@@ -100,6 +117,51 @@
   --layout-titlebar: 52px;
 
   --transition-fast: 120ms ease;
+}
+
+/*
+ * Tema oscuro (Configuración → Apariencia). Los mockups no lo tienen: es la misma
+ * idea (fondo con manchas, borde iridiscente) sobre un fondo casi negro, con los
+ * botones "tinta" invertidos. Lo activa data-theme="dark" en <html> (lib/theme.ts).
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #121017;
+  --color-text: #f3f1f7;
+  --color-text-secondary: #aaa5b6;
+  --color-text-muted: #7c7787;
+  --color-text-soft: #d6d2de;
+  --color-ink: #f3f1f7;
+  --color-ink-soft: #e6e2ee;
+  --color-ink-hover: #d4cfdd;
+  --color-on-ink: #0b0a0d;
+  --color-line: rgba(255, 255, 255, 0.12);
+  --color-line-strong: rgba(255, 255, 255, 0.24);
+  --color-wave: #cfcad9;
+  --color-danger: #f87171;
+  --color-track: #3b3647;
+  --color-slider-thumb: #8d8899;
+  --color-surface: #221f2a;
+  --color-tint: #ffffff;
+  --surface-hover: #2b2735;
+  --surface-danger: #3a1f25;
+  --surface-tabs: rgba(34, 31, 42, 0.85);
+  --gradient-thumb: linear-gradient(90deg, #2a2532, #262330);
+
+  --surface-glass: rgba(34, 31, 42, 0.55);
+  --surface-glass-strong: rgba(34, 31, 42, 0.78);
+  --surface-modal: #1b1922;
+  --surface-input: rgba(255, 255, 255, 0.06);
+
+  --blob-pink: rgba(255, 120, 196, 0.22);
+  --blob-lilac: rgba(150, 120, 255, 0.22);
+  --blob-mint: rgba(100, 210, 170, 0.18);
+  --blob-light: rgba(159, 223, 255, 0.08);
+
+  --shadow-card: 0 8px 20px rgba(0, 0, 0, 0.35);
+  --shadow-soft: 0 4px 10px rgba(0, 0, 0, 0.3);
+  --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.5);
 }
 
 /* Ventanas angostas (el mínimo es 1100 px): menú lateral y márgenes más chicos

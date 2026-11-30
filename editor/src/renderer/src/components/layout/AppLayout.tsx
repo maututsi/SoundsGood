@@ -3,6 +3,7 @@ import { Outlet } from 'react-router'
 
 import { useAppData } from '../../data/app-data'
 import { useEngineStatus } from '../../data/engine-status'
+import { useT } from '../../data/preferences'
 import { ProjectTabs } from './ProjectTabs'
 import { Sidebar } from './Sidebar'
 import styles from './AppLayout.module.css'
@@ -11,6 +12,7 @@ import styles from './AppLayout.module.css'
 export function AppLayout(): React.JSX.Element {
   const engine = useEngineStatus()
   const { error, dismissError } = useAppData()
+  const t = useT()
 
   return (
     <div className={styles.app}>
@@ -26,11 +28,11 @@ export function AppLayout(): React.JSX.Element {
         )}
         {error && (
           <div role="alert" className={styles.alert}>
-            <p>No se pudo guardar el cambio: {error}</p>
+            <p>{t('app.saveFailed', { error })}</p>
             <button
               type="button"
               className={styles.dismiss}
-              aria-label="Cerrar aviso"
+              aria-label={t('common.dismiss')}
               onClick={dismissError}
             >
               <X size={16} aria-hidden="true" />

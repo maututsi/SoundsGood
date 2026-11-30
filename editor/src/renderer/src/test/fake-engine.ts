@@ -6,6 +6,7 @@
 import { vi } from 'vitest'
 
 import type {
+  AudioDevices,
   EngineCommand,
   EngineBridge,
   EngineProjectState,
@@ -32,6 +33,15 @@ export interface FakeEngineOptions {
   previewSeconds?: number
   /** Carpeta que "elige" el usuario en el diálogo de exportar (null = cancela). */
   nextExportFolder?: string | null
+  /** Salidas y micrófonos de la computadora falsa. */
+  devices?: Pick<AudioDevices, 'outputs' | 'inputs' | 'defaultOutput' | 'defaultInput'>
+}
+
+export const FAKE_DEVICES = {
+  outputs: ['Bocinas (Realtek Audio)', 'Audífonos (USB Audio)'],
+  inputs: ['Micrófono (Realtek Audio)', 'Micrófono (USB Audio)'],
+  defaultOutput: 'Bocinas (Realtek Audio)',
+  defaultInput: 'Micrófono (Realtek Audio)'
 }
 
 /** Carpeta de exportación por defecto del motor falso. */
@@ -80,6 +90,8 @@ export function fakeExportSizes(format: ExportFormat, lengthSamples: number): Ex
 
 export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
   const projects = new Map<string, EngineProjectState>()
+  const devices = options.devices ?? FAKE_DEVICES
+  const chosenDevices = { output: '', input: '' }
   const listeners = new Set<(state: TransportState) => void>()
   const secondsPerImport = options.secondsPerImport ?? 2
   let transport: TransportState = {
@@ -332,6 +344,24 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
       return publish(id, next)
     }),
     projects,
+    listDevices: vi.fn(async () => ({
+      ...devices,
+      output: chosenDevices.output,
+      input: chosenDevices.input
+    })),
+    setOutputDevice: vi.fn(async (name: string) => {
+      if (name !== '' && !devices.outputs.includes(name))
+        throw new Error(
+          `No se encontró la salida de audio "${name}". Puede que se haya desconectado.`
+        )
+      chosenDevices.output = name
+      return { deviceName: name || devices.defaultOutput, virtualDevice: false }
+    }),
+    setInputDevice: vi.fn(async (name: string) => {
+      if (name !== '' && !devices.inputs.includes(name))
+        throw new Error(`No se encontró el micrófono "${name}". Puede que se haya desconectado.`)
+      chosenDevices.input = name
+    }),
     getStatus: () =>
       options.status instanceof Error
         ? Promise.reject(options.status)

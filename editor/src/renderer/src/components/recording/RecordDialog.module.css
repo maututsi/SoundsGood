@@ -84,7 +84,7 @@
   height: 18px;
   appearance: none;
   border-radius: var(--radius-full);
-  background: #c9c7cf;
+  background: var(--color-slider-thumb);
 }
 
 .slider:disabled {

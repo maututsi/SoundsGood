@@ -38,7 +38,7 @@
 }
 
 .pills .option:hover:not(.selected) {
-  background: var(--color-white);
+  background: var(--color-surface);
 }
 
 .pills .selected {
@@ -62,6 +62,6 @@
 }
 
 .inset .selected {
-  background: var(--color-white);
-  box-shadow: 0 1px 3px rgba(23, 21, 31, 0.12);
+  background: var(--color-surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--color-tint) 12%, transparent);
 }

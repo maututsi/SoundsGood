@@ -1,10 +1,22 @@
-import { app, shell, BrowserWindow } from 'electron'
+import { app, shell, BrowserWindow, nativeTheme } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerAccount } from './account'
 import { registerData } from './data'
 import { registerEngine } from './engine'
+import { windowColors } from './window/appearance'
+
+// Al cambiar el tema (Configuración o el de Windows en Automático) los botones
+// de la ventana cambian de color para que se sigan viendo.
+nativeTheme.on('updated', () => {
+  const colors = windowColors(nativeTheme.shouldUseDarkColors)
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.setBackgroundColor(colors.backgroundColor)
+    if (process.platform !== 'darwin')
+      window.setTitleBarOverlay({ color: '#00000000', symbolColor: colors.symbolColor, height: 40 })
+  }
+})
 
 // SOUNDSGOOD_USER_DATA aísla la configuración en las pruebas de punta a punta.
 if (process.env.SOUNDSGOOD_USER_DATA) {
@@ -12,6 +24,7 @@ if (process.env.SOUNDSGOOD_USER_DATA) {
 }
 
 function createWindow(): void {
+  const colors = windowColors(nativeTheme.shouldUseDarkColors)
   // Create the browser window.
   const mainWindow = new BrowserWindow({
     // Tamaño del frame de los mockups de Figma.
@@ -20,11 +33,11 @@ function createWindow(): void {
     minWidth: 1100,
     minHeight: 720,
     title: 'Sounds Good',
-    backgroundColor: '#f5f4f8',
+    backgroundColor: colors.backgroundColor,
     // Sin barra de título: el fondo llega hasta arriba y los botones de la
     // ventana se dibujan encima (la franja superior de la app es arrastrable).
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#00000000', symbolColor: '#17151f', height: 40 },
+    titleBarOverlay: { color: '#00000000', symbolColor: colors.symbolColor, height: 40 },
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -67,7 +80,11 @@ app.whenReady().then(async () => {
   })
 
   const { projects, settings, documentsDir } = await registerData()
-  registerEngine(projects, { saveFolder: () => settings.saveFolder(), documentsDir })
+  registerEngine(projects, {
+    saveFolder: () => settings.saveFolder(),
+    documentsDir,
+    savedDevices: async () => (await settings.get()).settings
+  })
   await registerAccount()
 
   createWindow()

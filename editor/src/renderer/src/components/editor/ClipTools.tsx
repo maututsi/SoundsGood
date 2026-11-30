@@ -2,11 +2,13 @@ import { X } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 
 import type { EngineClip, EngineCommand } from '../../../../shared/engine'
+import { useT } from '../../data/preferences'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { IconButton } from '../ui/IconButton'
 import { CLIP_TOOL_TITLES, type ClipTool } from './clip-tools'
 import styles from './ClipTools.module.css'
+import { matchShortcut } from '../../lib/shortcuts'
 
 interface PanelProps {
   tool: ClipTool
@@ -25,16 +27,17 @@ interface PanelProps {
  * la herramienta a su valor neutro.
  */
 export function ClipToolPanel({ tool, id, onClose, ...props }: PanelProps): React.JSX.Element {
-  const title = CLIP_TOOL_TITLES[tool]
+  const t = useT()
+  const title = t(CLIP_TOOL_TITLES[tool])
   return (
     <Card
       as="section"
       id={id}
       padding="md"
       className={styles.panel}
-      aria-label={`${title} del clip`}
+      aria-label={t('tools.panelLabel', { tool: title })}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (matchShortcut(event.nativeEvent) === 'close') {
           event.stopPropagation()
           onClose()
         }
@@ -43,7 +46,7 @@ export function ClipToolPanel({ tool, id, onClose, ...props }: PanelProps): Reac
       <header className={styles.header}>
         <h3 className={styles.title}>{title}</h3>
         <IconButton
-          label={`Cerrar ${title.toLowerCase()}`}
+          label={t('tools.close', { tool: title.toLowerCase() })}
           icon={<X size={18} strokeWidth={1.5} />}
           size="sm"
           onClick={onClose}
@@ -147,18 +150,19 @@ function NumberField({
 }
 
 function VolumeForm({ clip, disabled, execute }: FormProps): React.JSX.Element {
+  const t = useT()
   const [gain, setGain] = useState(String(clip.gainDb))
   return (
     <ToolForm
       disabled={disabled}
       onSubmit={() => execute({ type: 'set_clip_gain', clipId: clip.id, gainDb: Number(gain) })}
-      apply="Aplicar volumen"
-      reset="Restablecer volumen"
+      apply={t('tools.volume.apply')}
+      reset={t('tools.volume.reset')}
       onReset={() => execute({ type: 'set_clip_gain', clipId: clip.id, gainDb: 0 })}
     >
       <NumberField
-        label="Volumen (dB)"
-        sliderLabel="Ajustar volumen"
+        label={t('tools.volume.field')}
+        sliderLabel={t('tools.volume.slider')}
         min={-60}
         max={24}
         step={0.1}
@@ -170,6 +174,7 @@ function VolumeForm({ clip, disabled, execute }: FormProps): React.JSX.Element {
 }
 
 function FadeForm({ clip, sampleRate, disabled, execute }: FormProps): React.JSX.Element {
+  const t = useT()
   const [fadeIn, setFadeIn] = useState(String(clip.fadeIn / sampleRate))
   const [fadeOut, setFadeOut] = useState(String(clip.fadeOut / sampleRate))
   const [smooth, setSmooth] = useState(clip.smoothFades)
@@ -186,15 +191,15 @@ function FadeForm({ clip, sampleRate, disabled, execute }: FormProps): React.JSX
           smooth
         })
       }
-      apply="Aplicar desvanecimientos"
-      reset="Restablecer desvanecimientos"
+      apply={t('tools.fade.apply')}
+      reset={t('tools.fade.reset')}
       onReset={() =>
         execute({ type: 'set_clip_fades', clipId: clip.id, fadeIn: 0, fadeOut: 0, smooth: false })
       }
     >
       <div className={styles.row}>
         <label className={styles.label}>
-          Entrada (s)
+          {t('tools.fade.in')}
           <input
             className={styles.input}
             type="number"
@@ -207,7 +212,7 @@ function FadeForm({ clip, sampleRate, disabled, execute }: FormProps): React.JSX
           />
         </label>
         <label className={styles.label}>
-          Salida (s)
+          {t('tools.fade.out')}
           <input
             className={styles.input}
             type="number"
@@ -221,14 +226,14 @@ function FadeForm({ clip, sampleRate, disabled, execute }: FormProps): React.JSX
         </label>
       </div>
       <label className={styles.label}>
-        Curva
+        {t('tools.fade.curve')}
         <select
           className={styles.input}
           value={smooth ? 'smooth' : 'linear'}
           onChange={(event) => setSmooth(event.target.value === 'smooth')}
         >
-          <option value="linear">Lineal</option>
-          <option value="smooth">Suave</option>
+          <option value="linear">{t('tools.fade.linear')}</option>
+          <option value="smooth">{t('tools.fade.smooth')}</option>
         </select>
       </label>
     </ToolForm>
@@ -236,6 +241,7 @@ function FadeForm({ clip, sampleRate, disabled, execute }: FormProps): React.JSX
 }
 
 function EffectsForm({ clip, disabled, execute }: FormProps): React.JSX.Element {
+  const t = useT()
   const [echo, setEcho] = useState(String(clip.echo * 100))
   const [reverb, setReverb] = useState(String(clip.reverb * 100))
   return (
@@ -249,14 +255,14 @@ function EffectsForm({ clip, disabled, execute }: FormProps): React.JSX.Element 
           reverb: Number(reverb) / 100
         })
       }
-      apply="Aplicar efectos"
-      reset="Restablecer efectos"
+      apply={t('tools.effects.apply')}
+      reset={t('tools.effects.reset')}
       onReset={() => execute({ type: 'set_clip_effects', clipId: clip.id, echo: 0, reverb: 0 })}
-      hint="Eco de 300 ms. Los efectos terminan al final del clip."
+      hint={t('tools.effects.hint')}
     >
       <NumberField
-        label="Eco (%)"
-        sliderLabel="Ajustar eco"
+        label={t('tools.effects.echo')}
+        sliderLabel={t('tools.effects.echoSlider')}
         min={0}
         max={100}
         step={1}
@@ -264,8 +270,8 @@ function EffectsForm({ clip, disabled, execute }: FormProps): React.JSX.Element 
         onChange={setEcho}
       />
       <NumberField
-        label="Reverberación (%)"
-        sliderLabel="Ajustar reverberación"
+        label={t('tools.effects.reverb')}
+        sliderLabel={t('tools.effects.reverbSlider')}
         min={0}
         max={100}
         step={1}
@@ -277,19 +283,20 @@ function EffectsForm({ clip, disabled, execute }: FormProps): React.JSX.Element 
 }
 
 function SpeedForm({ clip, disabled, execute }: FormProps): React.JSX.Element {
+  const t = useT()
   const [speed, setSpeed] = useState(String(clip.speed))
   return (
     <ToolForm
       disabled={disabled}
       onSubmit={() => execute({ type: 'set_clip_speed', clipId: clip.id, speed: Number(speed) })}
-      apply="Aplicar velocidad"
-      reset="Restablecer velocidad"
+      apply={t('tools.speed.apply')}
+      reset={t('tools.speed.reset')}
       onReset={() => execute({ type: 'set_clip_speed', clipId: clip.id, speed: 1 })}
-      hint="Conserva el tono y el inicio del clip."
+      hint={t('tools.speed.hint')}
     >
       <NumberField
-        label="Velocidad (×)"
-        sliderLabel="Ajustar velocidad"
+        label={t('tools.speed.field')}
+        sliderLabel={t('tools.speed.slider')}
         min={0.5}
         max={2}
         step={0.01}

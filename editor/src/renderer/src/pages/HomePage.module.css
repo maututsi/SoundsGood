@@ -16,7 +16,7 @@
 }
 
 .heroButton:hover .plus {
-  background: var(--color-white);
+  background: var(--color-surface);
 }
 
 .plus {
@@ -27,7 +27,7 @@
   width: 42px;
   height: 42px;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--color-surface) 60%, transparent);
   transition: background-color var(--transition-fast);
 }
 
@@ -41,7 +41,7 @@
 .heroText {
   display: block;
   margin-top: 2px;
-  color: #3d3a45;
+  color: var(--color-text-soft);
   font-size: var(--text-md);
 }
 
@@ -96,7 +96,7 @@
 }
 
 .item:hover {
-  background: rgba(255, 255, 255, 0.55);
+  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
 }
 
 .itemName {

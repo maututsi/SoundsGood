@@ -11,6 +11,7 @@
 
 #include "core/model/project.h"
 #include "core/commands/command_history.h"
+#include "devices/device_catalog.h"
 #include "devices/device_service.h"
 #include "devices/input_service.h"
 #include "playback/preview_player.h"
@@ -80,6 +81,24 @@ namespace soundsgood::audio
 
         output_info start_output(bool force_virtual);
         void stop_output();
+
+        // Dispositivos (Configuración → Audio y micrófono) ----------------
+
+        /**
+         * Cambia la salida (vacío = la predeterminada de Windows). Si la salida
+         * está abierta, se vuelve a abrir con la nueva. Lanza engine_error si no
+         * existe una salida con ese nombre.
+         */
+        output_info set_output_device(const std::string& name);
+        /**
+         * El micrófono para las siguientes grabaciones (vacío = el predeterminado).
+         * Lanza engine_error si no existe o si se está grabando.
+         */
+        void set_input_device(const std::string& name);
+        const std::string& output_device() const { return output_device_; }
+        const std::string& input_device() const { return input_device_; }
+        /** La salida que está abierta (vacía si no se ha iniciado). */
+        const output_info& current_output() const { return current_output_; }
 
         /**
          * Abre (o regresa, si ya estaba abierto) el proyecto de esa carpeta. Si
@@ -212,5 +231,10 @@ namespace soundsgood::audio
         input_service input_;
 
         device_service output_;
+        std::string output_device_;
+        std::string input_device_;
+        bool output_started_ = false;
+        bool force_virtual_ = false;
+        output_info current_output_;
     };
 }
