@@ -230,19 +230,32 @@ Cómo quedó:
 
 ## Etapa 9 · Backend local con Docker
 
-**Objetivo:** cuentas de usuario, biblioteca de sonidos, "Tus audios" (sin publicar y publicados) y compartidos, corriendo en local.
+**Objetivo:** cuentas de usuario, Biblioteca de sonidos y "Tus audios" (sin publicar y publicados), corriendo en local.
 
-Esta etapa no depende del motor: **puede avanzar en paralelo** desde que termine la etapa 1.
+**Implementada en la rama `feat/etapa-9` (2026-11-30).**
+
+Validación: 79 pruebas del backend (Vitest contra PostgreSQL y MinIO de Docker), 305 del editor (39 nuevas) y 18 E2E en Electron (1 nueva y "Elegir sonidos" rehecha). La prueba E2E de la cuenta también se corrió contra el backend real de Docker. TypeScript, ESLint y Prettier pasan.
+
+Cómo quedó:
+
+- **Biblioteca desde Freesound** (decidido el 2026-11-30): la API de Freesound con la clave de la app (gratis). Se usa la vista previa OGG de alta calidad (~192 kbps, el sonido completo); el archivo original pediría que cada usuario conecte su cuenta de Freesound (OAuth2). Solo se muestran sonidos CC0 y CC BY, de hasta 10 minutos. El backend hace de intermediario: la clave vive en `backend/.env` y nunca llega a la app; las respuestas se guardan 15 minutos en memoria y cada vista previa se guarda en MinIO la primera vez que alguien la pide. Sin clave, la Biblioteca responde 503 con un mensaje claro y lo demás funciona.
+- **Categorías:** En tendencia (lo más bajado del último año), Música de fondo (búsqueda "background music", 30 s a 10 min) y Efectos (lo más bajado de menos de 10 s). La búsqueda de la pantalla pregunta a Freesound (350 ms después de dejar de escribir).
+- **Stack** (D1): `backend/` con Fastify 5 y TypeScript, que Node 24 corre directo sin compilar. PostgreSQL 18 y MinIO en `docker-compose.yml`. Las imágenes oficiales de MinIO ya no están en Docker Hub (2025), así que se usa la de Chainguard (`cgr.dev/chainguard/minio`), gratuita y al día. PostgreSQL queda en el puerto 5433 para no chocar con uno instalado.
+- **Cuentas:** registro e inicio de sesión con correo y contraseña (scrypt). La sesión es un token opaco que dura 30 días; en la base solo se guarda su hash. En la app, el proceso principal guarda la sesión cifrada con `safeStorage` (`userData/sesion.json`). Si el servidor dice que ya no sirve, la cierra y avisa a la ventana.
+- **Tus audios:** subir (WAV, FLAC, OGG, MP3 o AIFF, hasta 100 MB; la duración se lee del archivo y lo que no es audio se rechaza), publicar y dejar de publicar, y eliminar con confirmación. Se sube con "Elegir archivo" o arrastrando a la zona. "Publicar" por ahora solo los separa en la pantalla (como en el mockup); qué ven otras personas se define con "compartir".
+- **Audios en la app:** el motor lee archivos, así que el proceso principal baja cada audio una vez a `userData/sonidos-descargados/<fuente>-<id>/<título>.<ext>`. Así la pista importada se llama como el sonido. Los sonidos de ejemplo generados con código (etapa 5) se quitaron.
+- **Pantallas:** Sonidos y Elegir sonidos con datos reales (cargando, error con "Reintentar", sin sesión). Mi cuenta para iniciar sesión, crear cuenta, cambiar el nombre y cerrar sesión, con los controles de la app porque no hay mockup (D5). La barra lateral muestra la cuenta o "Iniciar sesión", que abre Mi cuenta. El menú "…" de un sonido de la Biblioteca abre su página en Freesound para dar crédito.
+- **Sin backend** la app abre igual: los proyectos son locales, y Sonidos y Mi cuenta dicen que no hay conexión.
 
 | # | Paso | Prueba |
 |---|---|---|
-| 9.1 | Crear `backend/` (Fastify + TypeScript) con `docker-compose.yml`: API, PostgreSQL y MinIO (D1) | La API responde `/health` dentro de Docker (prueba de humo) |
-| 9.2 | Esquema y migraciones: usuarios, sonidos (biblioteca y propios), proyectos compartidos | Pruebas de migración contra la BD de Docker |
-| 9.3 | Autenticación: registro, inicio de sesión, tokens | Supertest: registro, login, credenciales inválidas y ruta protegida sin token |
-| 9.4 | Biblioteca: catálogo por categorías (En tendencia, Música de fondo…), búsqueda y descarga; semilla con sonidos libres de derechos | Supertest: listar, buscar y descargar |
-| 9.5 | Tus audios: subir, listar, publicar y despublicar, borrar | Supertest con archivos de fixture |
-| 9.6 | Compartir proyectos (alcance a definir) | Supertest |
-| 9.7 | Cliente en el editor: pantalla de inicio de sesión (no está en los mockups), "Mi cuenta", Sonidos y Elegir sonidos con datos reales | Playwright contra el backend en Docker |
+| 9.1 | ✅ `backend/` (Fastify + TypeScript) con `docker-compose.yml`: API, PostgreSQL y MinIO (D1) | ✅ CI (job Backend, Linux): `docker compose up --wait` y `curl /health` dentro de Docker; `health.test.ts` |
+| 9.2 | ✅ Esquema y migraciones SQL propias (`src/db/migrations`): usuarios, sesiones y Tus audios | ✅ `migrations.test.ts` contra una base nueva de Docker: aplica todas en orden, la segunda vez nada, dos a la vez no chocan, correo único sin importar mayúsculas, borrado en cascada y límites |
+| 9.3 | ✅ Autenticación: registro, inicio y cierre de sesión, tokens | ✅ `auth.test.ts` (con `app.inject` de Fastify en lugar de Supertest, que hace lo mismo sin abrir un puerto): registro, login, credenciales inválidas (el mismo 401 para correo desconocido), ruta protegida sin token, token vencido, cerrar sesión, cambiar el nombre |
+| 9.4 | ✅ Biblioteca: categorías y búsqueda sobre Freesound, y descarga de la vista previa (sin semilla propia) | ✅ `library.test.ts` con Freesound simulado: listar (filtra licencias y duración), parámetros que se mandan, caché, buscar con páginas, descargar una vez y servir del bucket, licencias no libres, sin clave, 429/401/500 y sin conexión |
+| 9.5 | ✅ Tus audios: subir, listar, publicar y despublicar, renombrar, bajar, borrar | ✅ `user-sounds.test.ts` con WAV generado y un OGG de fixture: duración, bytes iguales al bajar, solo los propios, formatos inválidos, sin archivo, límite de tamaño |
+| 9.6 | Compartir proyectos (alcance a definir) | Pendiente: falta decidir qué significa compartir (¿enlace?, ¿con otra cuenta?, ¿solo lectura?) |
+| 9.7 | ✅ Cliente en el editor: Mi cuenta (inicio de sesión, sin mockup), Sonidos y Elegir sonidos con datos reales | ✅ Vitest: `account.test.ts` (cliente HTTP, sesión cifrada, caché de audios, sesión vencida) y `sounds.test.tsx` (Biblioteca, búsqueda, vista previa, Tus audios, subir, publicar, eliminar, Mi cuenta, Elegir sonidos). Playwright: crear cuenta, subir, publicar y reabrir con sesión, y elegir sonidos de la Biblioteca, contra un servidor falso con el mismo contrato (el CI de Windows no corre los contenedores de Linux). Con `SOUNDSGOOD_E2E_API_URL` la prueba de la cuenta corre contra el backend de Docker |
 
 ---
 
@@ -275,7 +288,7 @@ Esta etapa no depende del motor: **puede avanzar en paralelo** desde que termine
 
 | # | Tema | Estado |
 |---|---|---|
-| D1 | Stack del backend: Node + TypeScript (Fastify), PostgreSQL y MinIO (almacenamiento compatible con S3), todo en `docker-compose`. Usar TypeScript permite compartir tipos con el editor | ✅ Decidido |
+| D1 | Stack del backend: Node + TypeScript (Fastify), PostgreSQL y MinIO (almacenamiento compatible con S3), todo en `docker-compose`. Usar TypeScript permite compartir tipos con el editor (`backend/src/contract.ts`). MinIO con la imagen de Chainguard, porque la oficial salió de Docker Hub. La Biblioteca viene de la API de Freesound | ✅ Decidido |
 | D2 | Tipografías: Space Grotesk (títulos) e Inter (texto). Colores, medidas y tamaños se sacaron de los PNG de los mockups (`styles/tokens.css`) | ✅ Decidido; ajustar si Figma tiene valores distintos |
 | D3 | Velocidad sin cambiar el tono con SoundTouch (LGPL, enlazada como DLL), procesando el clip en segundo plano cuando cambia la velocidad | ✅ Decidido |
 | D4 | Lista de efectos y si se aplican por clip o por pista | Decidido: eco y reverberación por clip |

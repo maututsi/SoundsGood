@@ -23,3 +23,5 @@ Los pasos completos están en el [README](README.md#levantar-la-app-en-local). E
 npm run build:engine
 npm run dev
 ```
+
+Para Sonidos, Elegir sonidos y Mi cuenta hace falta el backend: `docker compose up -d --build` desde `backend/` (la clave de Freesound va en `backend/.env`, ver el README).
