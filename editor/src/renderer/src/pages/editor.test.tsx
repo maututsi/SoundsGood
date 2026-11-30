@@ -4,6 +4,7 @@
 import { act, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { EngineClip } from '../../../shared/engine'
 import { renderApp } from '../test/render-app'
 
 const choose = (): HTMLElement => screen.getByRole('button', { name: 'Elige un sonido' })
@@ -297,4 +298,119 @@ it('una edición pendiente de otra pestaña no reemplaza el proyecto visible', a
   await waitFor(() => expect(screen.getByRole('button', { name: 'Agregar pista' })).toBeEnabled())
   fireEvent.click(screen.getByRole('tab', { name: 'Episodio 1' }))
   await screen.findByTestId('clip')
+})
+
+describe('herramientas de la etapa 7', () => {
+  const firstClip = (engine: ReturnType<typeof renderApp>['engine']): EngineClip =>
+    engine.projects.get('p1')!.tracks[0].clips[0]
+
+  it('aplica y restablece eco y reverberación con deshacer', async () => {
+    const { engine } = await withImportedAudio()
+    fireEvent.click(screen.getByTestId('clip'))
+    const clipId = firstClip(engine).id
+
+    fireEvent.change(screen.getByLabelText('Eco (%)'), { target: { value: '50' } })
+    fireEvent.change(screen.getByLabelText('Reverberación (%)'), { target: { value: '40' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar efectos' }))
+
+    await waitFor(() => expect(firstClip(engine).echo).toBe(0.5))
+    expect(engine.execute).toHaveBeenLastCalledWith('p1', {
+      type: 'set_clip_effects',
+      clipId,
+      echo: 0.5,
+      reverb: 0.4
+    })
+    expect(screen.getByLabelText('Reverberación (%)')).toHaveValue(40)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restablecer efectos' }))
+    await waitFor(() => expect(screen.getByLabelText('Eco (%)')).toHaveValue(0))
+    expect(firstClip(engine).reverb).toBe(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+    await waitFor(() => expect(screen.getByLabelText('Eco (%)')).toHaveValue(50))
+    expect(screen.getByLabelText('Reverberación (%)')).toHaveValue(40)
+  })
+
+  it('cambia la velocidad: el clip conserva su inicio y cambia de largo', async () => {
+    const { engine } = await withImportedAudio()
+    fireEvent.click(screen.getByTestId('clip'))
+    const before = firstClip(engine)
+
+    fireEvent.change(screen.getByLabelText('Velocidad (×)'), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar velocidad' }))
+
+    await waitFor(() => expect(firstClip(engine).speed).toBe(2))
+    expect(engine.execute).toHaveBeenLastCalledWith('p1', {
+      type: 'set_clip_speed',
+      clipId: before.id,
+      speed: 2
+    })
+    expect(firstClip(engine).length).toBe(before.length / 2)
+    expect(firstClip(engine).timelineStart).toBe(before.timelineStart)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restablecer velocidad' }))
+    await waitFor(() => expect(screen.getByLabelText('Velocidad (×)')).toHaveValue(1))
+    expect(firstClip(engine).length).toBe(before.length)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+    await waitFor(() => expect(screen.getByLabelText('Velocidad (×)')).toHaveValue(2))
+  })
+
+  it('los desvanecimientos se piden en segundos y se mandan en samples', async () => {
+    const { engine } = await withImportedAudio()
+    fireEvent.click(screen.getByTestId('clip'))
+
+    fireEvent.change(screen.getByLabelText('Entrada (s)'), { target: { value: '0.25' } })
+    fireEvent.change(screen.getByLabelText('Salida (s)'), { target: { value: '0.1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar desvanecimientos' }))
+
+    await waitFor(() =>
+      expect(engine.execute).toHaveBeenLastCalledWith(
+        'p1',
+        expect.objectContaining({
+          type: 'set_clip_fades',
+          fadeIn: 12000,
+          fadeOut: 4800,
+          smooth: false
+        })
+      )
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Restablecer desvanecimientos' }))
+    await waitFor(() => expect(screen.getByLabelText('Entrada (s)')).toHaveValue(0))
+    expect(firstClip(engine).fadeOut).toBe(0)
+  })
+
+  it('sin clip seleccionado no aparece el panel de herramientas', async () => {
+    await withImportedAudio()
+    expect(screen.queryByRole('region', { name: 'Herramientas del clip' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('clip'))
+    expect(screen.getByRole('region', { name: 'Herramientas del clip' })).toBeInTheDocument()
+  })
+
+  it('Ctrl+Y justo después de Ctrl+Z no se pierde mientras se vuelve a leer la lista de proyectos', async () => {
+    const { engine, backend } = await withImportedAudio()
+    fireEvent.click(screen.getByTestId('clip'))
+    act(() => engine.emit({ position: 48000 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cortar' }))
+    await waitFor(() => expect(screen.getAllByTestId('clip')).toHaveLength(2))
+
+    // Desde aquí, volver a leer la lista de proyectos (después de cada edición) se queda esperando.
+    const listProjects = backend.listProjects.bind(backend)
+    let release!: () => void
+    const slow = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    backend.listProjects = async () => {
+      await slow
+      return listProjects()
+    }
+
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('clip')).toHaveLength(1))
+    fireEvent.keyDown(window, { key: 'y', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('clip')).toHaveLength(2))
+    expect(engine.redo).toHaveBeenCalledTimes(1)
+
+    await act(async () => release())
+  })
 })

@@ -3,6 +3,9 @@
 
 #include "core/serialization/project_serializer.h"
 
+#include <stdexcept>
+#include <string>
+
 using namespace soundsgood;
 using Catch::Matchers::ContainsSubstring;
 
@@ -157,4 +160,112 @@ TEST_CASE("Las herramientas y la envolvente cortada sobreviven guardar y abrir",
     p.set_clip_fades(id, 10000, 20000, true);
     p.split_clip(id, 10000);
     REQUIRE(core::from_json("p1", core::to_json(p)) == p);
+}
+
+
+namespace
+{
+    const core::clip& clip_by_id(const core::project& p, const std::string& id)
+    {
+        for (const auto& t : p.tracks())
+            for (const auto& c : t.clips)
+                if (c.id == id) return c;
+        FAIL("No existe el clip " << id);
+        throw std::logic_error("inalcanzable");
+    }
+
+    /** project.json versión 2 con un clip; los valores de las herramientas van en el texto. */
+    std::string v2_project(const std::string& speed, const std::string& gain,
+                           const std::string& echo, const std::string& fade_in)
+    {
+        return R"({ "format": "soundsgood-project", "version": 2, "sampleRate": 48000, "nextId": 3,
+            "sources": [{ "id": "src-1", "file": "a.wav", "length": 1000, "channels": 1 }],
+            "tracks": [{ "id": "trk-2", "name": "A", "muted": false,
+              "clips": [{ "id": "clp-3", "source": "src-1", "timelineStart": 0, "sourceStart": 0, "sourceEnd": 1000,
+                          "speed": )" + speed + R"(, "speedStart": -1, "speedEnd": -1, "gainDb": )" + gain + R"(,
+                          "fadeIn": )" + fade_in + R"(, "fadeOut": 0, "smoothFades": false,
+                          "envelopeOffset": 0, "envelopeLength": 0,
+                          "echo": )" + echo + R"(, "reverb": 0, "effectOffset": 0, "effectLength": 0 }] }] })";
+    }
+
+    std::string open_error(const std::string& json)
+    {
+        try
+        {
+            core::from_json("p1", json);
+        }
+        catch (const core::serialization_error& error)
+        {
+            return error.what();
+        }
+        return "(sin error)";
+    }
+}
+
+TEST_CASE("Un project.json versión 1 abre con herramientas neutras y se guarda como versión 2", "[serializer][tools]")
+{
+    const std::string json = R"({
+        "format": "soundsgood-project", "version": 1, "sampleRate": 48000, "nextId": 3,
+        "sources": [{ "id": "src-1", "file": "a.wav", "length": 1000, "channels": 1 }],
+        "tracks": [{ "id": "trk-2", "name": "A", "muted": false,
+                     "clips": [{ "id": "clp-3", "source": "src-1", "timelineStart": 0, "sourceStart": 100, "sourceEnd": 900 }] }]
+    })";
+    const auto restored = core::from_json("p1", json);
+    const auto& c = clip_by_id(restored, "clp-3");
+
+    REQUIRE(c.length() == 800);
+    REQUIRE(c.speed == 1);
+    REQUIRE(c.gain_db == 0);
+    REQUIRE(c.fade_in == 0);
+    REQUIRE(c.fade_out == 0);
+    REQUIRE_FALSE(c.smooth_fades);
+    REQUIRE(c.echo == 0);
+    REQUIRE(c.reverb == 0);
+
+    const auto saved = core::to_json(restored);
+    REQUIRE_THAT(saved, ContainsSubstring("\"version\": 2"));
+    REQUIRE(core::from_json("p1", saved) == restored);
+}
+
+TEST_CASE("Velocidad y efectos sobreviven guardar y abrir, también después de cortar", "[serializer][tools]")
+{
+    auto p = sample_project();
+    // El primer pedazo de "Voz": muestras 0–30000 de la fuente, en el sample 500.
+    const auto id = p.tracks()[0].clips[0].id;
+    p.set_clip_speed(id, 0.75);
+    p.set_clip_effects(id, 0.5, 0.25);
+    p.set_clip_gain(id, 3);
+    const auto& stretched = clip_by_id(p, id);
+    REQUIRE(stretched.length() == 40000);
+    p.split_clip(id, stretched.timeline_start + 20000);
+
+    const auto json = core::to_json(p);
+    const auto restored = core::from_json("p1", json);
+    REQUIRE(restored == p);
+    REQUIRE(core::to_json(restored) == json);
+
+    const auto& left = clip_by_id(restored, id);
+    REQUIRE(left.speed == 0.75);
+    REQUIRE(left.echo == 0.5);
+    REQUIRE(left.reverb == 0.25);
+    REQUIRE(left.gain_db == 3);
+    REQUIRE(left.length() == 20000);
+}
+
+TEST_CASE("Un project.json versión 2 con herramientas fuera de rango no se abre", "[serializer][tools]")
+{
+    // Valores neutros: abre.
+    REQUIRE(open_error(v2_project("1", "0", "0", "0")) == "(sin error)");
+
+    REQUIRE_THAT(open_error(v2_project("3", "0", "0", "0")), ContainsSubstring("Velocidad inválida"));
+    REQUIRE_THAT(open_error(v2_project("1", "30", "0", "0")), ContainsSubstring("Parámetros de clip inválidos"));
+    REQUIRE_THAT(open_error(v2_project("1", "0", "1.5", "0")), ContainsSubstring("Parámetros de efectos inválidos"));
+    REQUIRE_THAT(open_error(v2_project("1", "0", "0", "2000")), ContainsSubstring("Parámetros de clip inválidos"));
+    REQUIRE_THAT(open_error(v2_project("\"rápido\"", "0", "0", "0")), ContainsSubstring("debe ser numérico"));
+
+    // En la versión 2 los campos de las herramientas son obligatorios.
+    auto missing = v2_project("1", "0", "0", "0");
+    const std::string smooth = "\"smoothFades\": false,";
+    missing.erase(missing.find(smooth), smooth.size());
+    REQUIRE_THAT(open_error(missing), ContainsSubstring("falta \"smoothFades\""));
 }
