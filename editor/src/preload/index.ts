@@ -8,6 +8,7 @@ import {
   type RecordingState,
   type TransportState
 } from '../shared/engine'
+import type { ExportProgress } from '../shared/export'
 import {
   PROJECTS_CHANNELS,
   SETTINGS_CHANNELS,
@@ -55,6 +56,15 @@ const engine: EngineBridge = {
   previewSeek: (seconds) => ipcRenderer.invoke(ENGINE_CHANNELS.previewSeek, seconds),
   previewStop: () => ipcRenderer.invoke(ENGINE_CHANNELS.previewStop),
   onPreview: (listener) => subscribe<PreviewState>(ENGINE_CHANNELS.preview, listener),
+  estimateExport: (projectId, format) =>
+    ipcRenderer.invoke(ENGINE_CHANNELS.estimateExport, projectId, format),
+  exportProject: (request) => ipcRenderer.invoke(ENGINE_CHANNELS.exportProject, request),
+  cancelExport: () => ipcRenderer.invoke(ENGINE_CHANNELS.cancelExport),
+  onExportProgress: (listener) =>
+    subscribe<ExportProgress>(ENGINE_CHANNELS.exportProgress, listener),
+  defaultExportFolder: () => ipcRenderer.invoke(ENGINE_CHANNELS.defaultExportFolder),
+  chooseExportFolder: (current) => ipcRenderer.invoke(ENGINE_CHANNELS.chooseExportFolder, current),
+  showExportedFile: (path) => ipcRenderer.invoke(ENGINE_CHANNELS.showExportedFile, path),
   listExampleSounds: () => ipcRenderer.invoke(ENGINE_CHANNELS.exampleSounds),
   // Con contextIsolation, File.path ya no existe: Electron da la ruta con webUtils.
   pathForFile: (file) => webUtils.getPathForFile(file)

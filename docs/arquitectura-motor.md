@@ -222,9 +222,10 @@ previewTake(takeId): Promise<PreviewState>
 previewPlay(); previewPause(); previewSeek(seconds); previewStop()
 onPreview(cb: ({ playing, position, length }) => void)
 
-// exportación
-estimateExportSize(projectId, { format, kbps }): number
-exportProject(projectId, { format, kbps, path }, onProgress): Promise<void>
+// exportación (format: 'wav' | 'flac' | 'ogg'; quality: 'light' | 'recommended' | 'maximum')
+estimateExport(projectId, format): Promise<{ light, recommended, maximum }>   // bytes
+exportProject(projectId, path, { format, quality }, onProgress?): Promise<{ bytes }>
+cancelExport(): boolean   // la Promise de exportProject se rechaza con code 'EXPORT_CANCELLED'
 ```
 
 Solo se reproduce el proyecto de la pestaña activa. Los demás siguen cargados, pero en silencio.

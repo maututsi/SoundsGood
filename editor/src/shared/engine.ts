@@ -2,6 +2,15 @@
 // principal, el preload y el renderer. Las posiciones y duraciones van en
 // samples, a `sampleRate` (48 000 en todos los proyectos).
 
+import type {
+  ExportFolder,
+  ExportFormat,
+  ExportProgress,
+  ExportRequest,
+  ExportResult,
+  ExportSizes
+} from './export'
+
 export interface EngineVersion {
   /** Versión del motor (project() en audio-engine/CMakeLists.txt), p. ej. "0.1.0". */
   engine: string
@@ -179,7 +188,14 @@ export const ENGINE_CHANNELS = {
   previewSeek: 'engine:preview-seek',
   previewStop: 'engine:preview-stop',
   preview: 'engine:preview',
-  exampleSounds: 'engine:example-sounds'
+  exampleSounds: 'engine:example-sounds',
+  estimateExport: 'engine:estimate-export',
+  exportProject: 'engine:export-project',
+  cancelExport: 'engine:cancel-export',
+  exportProgress: 'engine:export-progress',
+  defaultExportFolder: 'engine:default-export-folder',
+  chooseExportFolder: 'engine:choose-export-folder',
+  showExportedFile: 'engine:show-exported-file'
 } as const
 
 /** API del motor que el preload expone en `window.engine`. */
@@ -231,6 +247,19 @@ export interface EngineBridge {
   previewStop(): Promise<PreviewState>
   /** Escucha la vista previa (~30 avisos por segundo mientras suena). */
   onPreview(listener: (state: PreviewState) => void): () => void
+  /** Tamaño aproximado (bytes) de cada nivel de un formato. */
+  estimateExport(projectId: string, format: ExportFormat): Promise<ExportSizes>
+  /** Exporta la mezcla ("Exportar ahora"). El avance llega por onExportProgress. */
+  exportProject(request: ExportRequest): Promise<ExportResult>
+  /** Pide cancelar la exportación en curso. */
+  cancelExport(): Promise<boolean>
+  onExportProgress(listener: (progress: ExportProgress) => void): () => void
+  /** Carpeta de exportación por defecto: la carpeta de guardado de los proyectos. */
+  defaultExportFolder(): Promise<ExportFolder>
+  /** Diálogo para elegir otra carpeta. null si se canceló. */
+  chooseExportFolder(current: string): Promise<ExportFolder | null>
+  /** Abre el Explorador de archivos con el archivo exportado seleccionado. */
+  showExportedFile(path: string): Promise<void>
   /** Sonidos locales de ejemplo para "Elegir sonidos". */
   listExampleSounds(): Promise<ExampleSound[]>
   /** Ruta en disco de un archivo arrastrado a la ventana ('' si no viene del disco). */

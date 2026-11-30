@@ -12,6 +12,7 @@ import {
   type Take,
   type TransportState
 } from '../../shared/engine'
+import type { ExportFormat, ExportRequest, ExportResult, ExportSizes } from '../../shared/export'
 import type { EngineAddon } from './engine-service'
 
 export interface EngineControllerDeps {
@@ -29,6 +30,8 @@ export interface EngineControllerDeps {
   chooseAudioFiles: () => Promise<string[]>
   /** Grabar de la entrada simulada (un tono) en vez del micrófono: solo en pruebas. */
   simulatedInput?: boolean
+  /** Crea la carpeta si falta y regresa una ruta libre para el archivo exportado. */
+  exportPath: (folder: string, fileName: string, format: ExportFormat) => Promise<string>
 }
 
 export interface EngineController {
@@ -57,6 +60,14 @@ export interface EngineController {
   previewPause(): PreviewState
   previewSeek(seconds: number): PreviewState
   previewStop(): PreviewState
+  /** Tamaño aproximado de cada nivel del formato, con las ediciones pendientes ya aplicadas. */
+  estimateExport(projectId: string, format: ExportFormat): Promise<ExportSizes>
+  /** Exporta la mezcla. `onProgress` recibe el avance (0 – 1). Cancelar no es un error. */
+  exportProject(
+    request: ExportRequest,
+    onProgress?: (fraction: number) => void
+  ): Promise<ExportResult>
+  cancelExport(): boolean
 }
 
 export function createEngineController(deps: EngineControllerDeps): EngineController {
@@ -180,6 +191,39 @@ export function createEngineController(deps: EngineControllerDeps): EngineContro
       for (const path of paths) state = await importOne(projectId, path)
       return state
     },
+
+    async estimateExport(projectId, format) {
+      await waitForEdits(projectId)
+      await open(projectId)
+      return deps.addon().estimateExport(projectId, format)
+    },
+
+    async exportProject(request, onProgress) {
+      const name = request.fileName.trim()
+      if (name === '') throw new Error('Escribe un nombre para el archivo.')
+      // Se exporta lo que se oye ahora: primero terminan las ediciones pendientes.
+      await waitForEdits(request.projectId)
+      const state = await open(request.projectId)
+      if (state.length === 0) throw new Error('El proyecto está vacío: no hay nada que exportar.')
+      const path = await deps.exportPath(request.folder, name, request.format)
+      try {
+        const { bytes } = await deps
+          .addon()
+          .exportProject(
+            request.projectId,
+            path,
+            { format: request.format, quality: request.quality },
+            onProgress
+          )
+        return { status: 'done', path, bytes }
+      } catch (error) {
+        if ((error as { code?: string } | null)?.code === 'EXPORT_CANCELLED')
+          return { status: 'canceled' }
+        throw error
+      }
+    },
+
+    cancelExport: () => deps.addon().cancelExport(),
 
     getPeaks: (projectId, sourceId, samplesPerPeak) =>
       deps.addon().getPeaks(projectId, sourceId, samplesPerPeak),

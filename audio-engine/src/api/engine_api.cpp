@@ -6,6 +6,7 @@
 
 #include "audio/analysis/waveform_peaks.h"
 #include "audio/audio_engine.h"
+#include "audio/export/exporter.h"
 #include "audio/playback/playback_graph.h"
 
 #ifndef SOUNDSGOOD_VERSION
@@ -116,6 +117,34 @@ namespace soundsgood::api
     std::vector<float> engine::compute_mix_peaks(const mix_handle& mix, int count)
     {
         return audio::audio_engine::compute_mix_peaks(*mix, count);
+    }
+
+    namespace
+    {
+        static_assert(static_cast<int>(export_format::ogg) == static_cast<int>(audio::export_format::ogg));
+        static_assert(static_cast<int>(export_quality::maximum) == static_cast<int>(audio::export_quality::maximum));
+
+        audio::export_settings export_settings_of(export_format format, export_quality quality)
+        {
+            return {static_cast<audio::export_format>(format), static_cast<audio::export_quality>(quality)};
+        }
+    }
+
+    std::int64_t engine::export_mix(const mix_handle& mix, export_format format, export_quality quality,
+                                    const std::string& path, const std::function<void(double)>& progress,
+                                    const std::atomic<bool>& cancel)
+    {
+        const auto file = juce::File(juce::String::fromUTF8(path.c_str()));
+        if (!juce::File::isAbsolutePath(file.getFullPathName()))
+            throw engine_error("La ruta del archivo debe ser absoluta.");
+        return audio::export_mix(*mix, export_settings_of(format, quality), file, progress, cancel);
+    }
+
+    export_estimate engine::estimate_export(const mix_handle& mix, export_format format)
+    {
+        return {audio::estimate_export_size(*mix, export_settings_of(format, export_quality::light)),
+                audio::estimate_export_size(*mix, export_settings_of(format, export_quality::recommended)),
+                audio::estimate_export_size(*mix, export_settings_of(format, export_quality::maximum))};
     }
 
     edit_handle engine::begin_edit(const std::string& id, std::optional<core::edit> operation, bool redo)

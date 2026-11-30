@@ -65,8 +65,8 @@ app.whenReady().then(async () => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  const { projects } = await registerData()
-  registerEngine(projects)
+  const { projects, settings, documentsDir } = await registerData()
+  registerEngine(projects, { saveFolder: () => settings.saveFolder(), documentsDir })
 
   createWindow()
 

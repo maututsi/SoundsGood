@@ -1,7 +1,9 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include "core/commands/command_history.h"
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -143,6 +145,15 @@ namespace soundsgood::api
     /** Mezcla "compilada" e inmutable de un proyecto (se puede leer desde cualquier hilo). */
     using mix_handle = std::shared_ptr<const audio::playback_graph>;
 
+    /** Formatos y niveles de "Compartir tu audio" (ver audio/export/exporter.h). */
+    enum class export_format { wav, flac, ogg };
+    enum class export_quality { light, recommended, maximum };
+
+    struct export_estimate
+    {
+        std::int64_t light = 0, recommended = 0, maximum = 0;
+    };
+
     /**
      * El motor de audio. Todos los métodos se llaman desde el hilo principal,
      * salvo los estáticos (prepare_import, compute_peaks) y playback_snapshot(),
@@ -173,6 +184,16 @@ namespace soundsgood::api
         mix_handle mix(const std::string& project_id) const;
         /** Picos de la mezcla (0 – 1) para la miniatura. Tarda: va en un hilo de trabajo. */
         static std::vector<float> compute_mix_peaks(const mix_handle& mix, int count);
+        /**
+         * Exporta la mezcla a `path` (UTF-8). Tarda: va en un hilo de trabajo.
+         * `progress` recibe el avance (0 – 1) desde ese hilo; `cancel` se revisa en
+         * cada bloque. Regresa el tamaño del archivo en bytes.
+         */
+        static std::int64_t export_mix(const mix_handle& mix, export_format format, export_quality quality,
+                                       const std::string& path, const std::function<void(double)>& progress,
+                                       const std::atomic<bool>& cancel);
+        /** Tamaño aproximado de los tres niveles de un formato. Tarda: va en un hilo de trabajo. */
+        static export_estimate estimate_export(const mix_handle& mix, export_format format);
         project_state project(const std::string& project_id) const;
         edit_handle begin_edit(const std::string& id, std::optional<core::edit> operation, bool redo = false);
         static void process_edit(const edit_handle& job);

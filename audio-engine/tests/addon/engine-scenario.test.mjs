@@ -31,7 +31,28 @@ function runScenario(executable, env = {}) {
   }
 }
 
+function checkExport(result) {
+  const exported = result.export
+  // 16 bits estéreo: 4 bytes por sample, más el encabezado; el estimado de WAV es exacto.
+  assert.equal(exported.riff, 'RIFF')
+  assert.equal(exported.bytes, exported.size)
+  assert.ok(Math.abs(exported.estimate.light - exported.size) <= 100)
+  assert.ok(Math.abs(exported.size - 44 - exported.toolsLength * 4) <= 100)
+  assert.ok(exported.estimate.light < exported.estimate.recommended)
+  assert.ok(exported.estimate.recommended < exported.estimate.maximum)
+  assert.equal(exported.progressLast, 1)
+  assert.equal(exported.progressSorted, true)
+  // Solo una exportación a la vez; cancelar rechaza con un código y no deja archivos.
+  assert.match(exported.concurrentError, /en curso/)
+  assert.equal(exported.cancelReturned, true)
+  assert.equal(exported.cancelCode, 'EXPORT_CANCELLED')
+  assert.deepEqual(exported.leftovers, [])
+  assert.equal(exported.cancelWithoutExport, false)
+  assert.match(exported.badFormat, /wav, flac u ogg/)
+}
+
 function checkScenario(result) {
+  checkExport(result)
   // Salida virtual (pedida a propósito para que la prueba no dependa de la tarjeta de sonido).
   assert.equal(result.output.virtualDevice, true)
 
