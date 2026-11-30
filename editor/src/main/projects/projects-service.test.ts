@@ -140,6 +140,33 @@ describe('proyectos', () => {
     await expect(service.updateDuration(project.id, -1)).rejects.toThrow('no es válida')
   })
 
+  it('updateSummary guarda duración y picos de la miniatura sin cambiar la fecha', async () => {
+    const project = await service.create()
+    advance(60_000)
+
+    const updated = await service.updateSummary(project.id, {
+      durationSeconds: 3,
+      peaks: [0, 0.12345, 1.5, -2]
+    })
+
+    expect(updated.durationSeconds).toBe(3)
+    // Redondeados y dentro de 0 – 1.
+    expect(updated.peaks).toEqual([0, 0.123, 1, 0])
+    expect(updated.modifiedAt).toBe(project.modifiedAt)
+    expect((await service.list())[0].peaks).toEqual([0, 0.123, 1, 0])
+  })
+
+  it('peaks dañados en meta.json se ignoran sin perder el proyecto', async () => {
+    const project = await service.create()
+    const metaPath = join(root, 'Proyecto sin título.sgproj', 'meta.json')
+    const meta = JSON.parse(await readFile(metaPath, 'utf8'))
+    await writeFile(metaPath, JSON.stringify({ ...meta, peaks: ['a', 2] }))
+
+    const [listed] = await service.list()
+    expect(listed.id).toBe(project.id)
+    expect(listed.peaks).toBeUndefined()
+  })
+
   it('un id desconocido da un error claro', async () => {
     await expect(service.setFavorite('no-existe', true)).rejects.toThrow(
       'No se encontró el proyecto'

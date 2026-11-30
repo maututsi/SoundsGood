@@ -1,7 +1,11 @@
 #include "audio_engine.h"
 
+#include <algorithm>
+
+#include "core/serialization/project_serializer.h"
 #include "engine_error.h"
 #include "playback/playback_graph.h"
+#include "playback/timeline_renderer.h"
 
 namespace soundsgood::audio
 {
@@ -49,15 +53,156 @@ namespace soundsgood::audio
 
     const core::project& audio_engine::open_project(const std::string& project_id, const std::string& folder)
     {
-        auto it = projects_.find(project_id);
-        if (it == projects_.end())
+        if (is_open(project_id))
+            return *data(project_id).model;
+        return add_opened(project_id, folder, load_project(project_id, folder));
+    }
+
+    prepared_project audio_engine::load_project(const std::string& project_id, const std::string& folder)
+    {
+        prepared_project result;
+        const juce::File dir(juce::String::fromUTF8(folder.c_str()));
+        const juce::File file = dir.getChildFile(core::project_file_name);
+        if (!file.existsAsFile())
+            return result; // proyecto nuevo: todavía no se ha guardado
+
+        juce::MemoryBlock bytes;
+        if (!file.loadFileAsData(bytes))
+            throw engine_error("No se pudo leer project.json.");
+        try
         {
-            open_project_data entry;
-            entry.folder = folder;
-            entry.model = std::make_unique<core::project>(project_id);
-            it = projects_.emplace(project_id, std::move(entry)).first;
+            result.model = std::make_unique<core::project>(core::from_json(project_id, bytes.toString().toStdString()));
         }
-        return *it->second.model;
+        catch (const core::serialization_error& error)
+        {
+            throw engine_error(error.what());
+        }
+
+        const juce::File audio_folder = dir.getChildFile("audio");
+        for (const auto& source : result.model->sources())
+        {
+            const juce::File audio_file = audio_folder.getChildFile(juce::String::fromUTF8(source.file_name.c_str()));
+            try
+            {
+                if (!audio_file.existsAsFile())
+                    throw engine_error("falta");
+                decoded_audio decoded = decode_file(audio_file, core::project_sample_rate);
+                if (decoded.length < source.length)
+                {
+                    // El archivo cambió y quedó más corto: se completa con silencio
+                    // para que ningún clip lea fuera del buffer.
+                    auto padded = std::make_shared<juce::AudioBuffer<float>>(decoded.buffer->getNumChannels(),
+                                                                             static_cast<int>(source.length));
+                    padded->clear();
+                    for (int c = 0; c < padded->getNumChannels(); ++c)
+                        padded->copyFrom(c, 0, *decoded.buffer, c, 0, static_cast<int>(decoded.length));
+                    decoded.buffer = std::move(padded);
+                }
+                result.buffers[source.id] = std::move(decoded.buffer);
+            }
+            catch (const std::exception&)
+            {
+                result.missing_files.push_back(source.file_name);
+            }
+        }
+        return result;
+    }
+
+    const core::project& audio_engine::add_opened(const std::string& project_id, const std::string& folder,
+                                                  prepared_project loaded)
+    {
+        if (is_open(project_id))
+            return *data(project_id).model;
+
+        open_project_data entry;
+        entry.folder = folder;
+        entry.model = loaded.model ? std::move(loaded.model) : std::make_unique<core::project>(project_id);
+        entry.buffers = std::move(loaded.buffers);
+        entry.missing_files = std::move(loaded.missing_files);
+        return *projects_.emplace(project_id, std::move(entry)).first->second.model;
+    }
+
+    std::vector<std::string> audio_engine::open_projects() const
+    {
+        std::vector<std::string> ids;
+        for (const auto& [id, entry] : projects_)
+            ids.push_back(id);
+        return ids;
+    }
+
+    bool audio_engine::dirty(const std::string& project_id) const
+    {
+        const auto& entry = data(project_id);
+        return entry.revision != entry.saved_revision;
+    }
+
+    void audio_engine::save_project(const std::string& project_id, const std::string& folder)
+    {
+        auto& entry = data(project_id);
+        if (!folder.empty())
+            entry.folder = folder;
+
+        const juce::File dir(juce::String::fromUTF8(entry.folder.c_str()));
+        if (!dir.createDirectory())
+            throw engine_error("No se pudo crear la carpeta del proyecto.");
+
+        // Se escribe a un archivo temporal y luego se reemplaza: si algo falla a
+        // la mitad, el project.json anterior queda intacto.
+        const juce::File target = dir.getChildFile(core::project_file_name);
+        juce::TemporaryFile temp(target);
+        const auto json = core::to_json(*entry.model);
+        if (!temp.getFile().replaceWithData(json.data(), json.size()) || !temp.overwriteTargetFileWithTemporary())
+            throw engine_error("No se pudo guardar el proyecto en " + target.getFullPathName().toStdString() + ".");
+        entry.saved_revision = entry.revision;
+    }
+
+    void audio_engine::close_project(const std::string& project_id)
+    {
+        data(project_id); // valida que esté abierto
+        if (active_ == project_id)
+        {
+            transport_.pause();
+            transport_.set_graph(nullptr);
+            active_.clear();
+        }
+        projects_.erase(project_id);
+    }
+
+    std::shared_ptr<const playback_graph> audio_engine::graph_of(const core::project& model, const open_project_data& entry)
+    {
+        // Las fuentes cuyo audio falta se omiten: sus clips quedan en silencio.
+        return compile_graph(model, [&entry](const std::string& source_id) {
+            auto it = entry.buffers.find(source_id);
+            return it == entry.buffers.end() ? nullptr : it->second;
+        });
+    }
+
+    std::shared_ptr<const playback_graph> audio_engine::mix_graph(const std::string& project_id) const
+    {
+        const auto& entry = data(project_id);
+        return graph_of(*entry.model, entry);
+    }
+
+    std::vector<float> audio_engine::compute_mix_peaks(const playback_graph& graph, int count)
+    {
+        std::vector<float> peaks(static_cast<size_t>(std::max(0, count)), 0.0f);
+        if (count <= 0 || graph.length <= 0)
+            return peaks;
+
+        constexpr int block = 8192;
+        juce::AudioBuffer<float> buffer(2, block);
+        for (std::int64_t position = 0; position < graph.length; position += block)
+        {
+            const int n = static_cast<int>(std::min<std::int64_t>(block, graph.length - position));
+            render_block(graph, position, buffer, 0, n);
+            for (int i = 0; i < n; ++i)
+            {
+                const float value = std::max(std::abs(buffer.getSample(0, i)), std::abs(buffer.getSample(1, i)));
+                const auto bin = static_cast<size_t>((position + i) * count / graph.length);
+                peaks[bin] = std::max(peaks[bin], std::min(1.0f, value));
+            }
+        }
+        return peaks;
     }
 
     audio_engine::open_project_data& audio_engine::data(const std::string& project_id)
@@ -113,6 +258,7 @@ namespace soundsgood::audio
         entry.buffers[source.id] = std::move(import.audio.buffer);
         entry.model->add_track_with_source(source.id, import.track_name);
         entry.history.clear();
+        ++entry.revision;
         republish(project_id);
         return *entry.model;
     }
@@ -129,58 +275,48 @@ namespace soundsgood::audio
 
     void audio_engine::set_active_project(const std::string& project_id)
     {
-        data(project_id); // valida que esté abierto
+        auto& entry = data(project_id); // valida que esté abierto
         if (active_ == project_id)
             return;
         transport_.pause();
+        if (is_open(active_))
+            data(active_).last_position = transport_.snapshot().position;
         active_ = project_id;
-        transport_.seek(0);
         republish(project_id);
+        // Después de publicar el grafo, para que el cursor se limite a su duración.
+        transport_.seek(entry.last_position);
+    }
+
+    template <typename Change>
+    const core::project& audio_engine::edit(const std::string& id, Change&& change)
+    {
+        auto& entry = data(id);
+        auto model = *entry.model;
+        auto history = entry.history;
+        change(model, history);
+        auto graph = graph_of(model, entry);
+        if (id == active_) transport_.set_graph(std::move(graph));
+        *entry.model = std::move(model);
+        entry.history = std::move(history);
+        ++entry.revision;
+        return *entry.model;
     }
 
     const core::project& audio_engine::execute(const std::string& id, core::edit operation)
     {
-        auto& entry = data(id);
-        auto model = *entry.model;
-        auto history = entry.history;
-        history.execute(model, std::move(operation));
-        auto graph = compile_graph(model, [&entry](const std::string& source_id) {
-            return entry.buffers.at(source_id);
+        return edit(id, [&](core::project& model, core::command_history& history) {
+            history.execute(model, std::move(operation));
         });
-        if (id == active_) transport_.set_graph(std::move(graph));
-        *entry.model = std::move(model);
-        entry.history = std::move(history);
-        return *entry.model;
     }
 
     const core::project& audio_engine::undo(const std::string& id)
     {
-        auto& entry = data(id);
-        auto model = *entry.model;
-        auto history = entry.history;
-        history.undo(model);
-        auto graph = compile_graph(model, [&entry](const std::string& source_id) {
-            return entry.buffers.at(source_id);
-        });
-        if (id == active_) transport_.set_graph(std::move(graph));
-        *entry.model = std::move(model);
-        entry.history = std::move(history);
-        return *entry.model;
+        return edit(id, [](core::project& model, core::command_history& history) { history.undo(model); });
     }
 
     const core::project& audio_engine::redo(const std::string& id)
     {
-        auto& entry = data(id);
-        auto model = *entry.model;
-        auto history = entry.history;
-        history.redo(model);
-        auto graph = compile_graph(model, [&entry](const std::string& source_id) {
-            return entry.buffers.at(source_id);
-        });
-        if (id == active_) transport_.set_graph(std::move(graph));
-        *entry.model = std::move(model);
-        entry.history = std::move(history);
-        return *entry.model;
+        return edit(id, [](core::project& model, core::command_history& history) { history.redo(model); });
     }
 
     void audio_engine::republish(const std::string& project_id)
@@ -188,10 +324,7 @@ namespace soundsgood::audio
         if (project_id != active_)
             return;
         const auto& entry = data(project_id);
-        transport_.set_graph(compile_graph(*entry.model, [&entry](const std::string& source_id) {
-            auto it = entry.buffers.find(source_id);
-            return it == entry.buffers.end() ? nullptr : it->second;
-        }));
+        transport_.set_graph(graph_of(*entry.model, entry));
     }
 }
 

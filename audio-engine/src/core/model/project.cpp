@@ -1,12 +1,70 @@
 #include "project.h"
 
 #include <algorithm>
-#include <stdexcept>
+#include <charconv>
 #include <limits>
+#include <set>
+#include <stdexcept>
 
 namespace soundsgood::core
 {
     project::project(std::string id) : id_(std::move(id)) {}
+
+    namespace
+    {
+        /** "clp-12" → 12; 0 si el id no tiene ese formato. */
+        std::uint64_t id_number(const std::string& id)
+        {
+            const auto dash = id.rfind('-');
+            if (dash == std::string::npos)
+                return 0;
+            std::uint64_t value = 0;
+            const char* first = id.data() + dash + 1;
+            const char* last = id.data() + id.size();
+            const auto [end, error] = std::from_chars(first, last, value);
+            return error == std::errc{} && end == last ? value : 0;
+        }
+    }
+
+    project project::restore(std::string id, std::vector<source_info> sources, std::vector<track> tracks,
+                             std::uint64_t next_id)
+    {
+        project result(std::move(id));
+        std::set<std::string> ids;
+        std::uint64_t highest = 0;
+        auto claim = [&](const std::string& value, const char* what) {
+            if (value.empty())
+                throw std::invalid_argument(std::string("Hay ") + what + " sin id");
+            if (!ids.insert(value).second)
+                throw std::invalid_argument("El id " + value + " está repetido");
+            highest = std::max(highest, id_number(value));
+        };
+
+        for (auto& source : sources)
+        {
+            claim(source.id, "una fuente");
+            if (source.length <= 0)
+                throw std::invalid_argument("La fuente " + source.id + " no tiene duración");
+            if (source.channels < 1 || source.channels > 2)
+                throw std::invalid_argument("La fuente " + source.id + " debe tener 1 o 2 canales");
+            if (source.file_name.empty())
+                throw std::invalid_argument("La fuente " + source.id + " no tiene archivo");
+        }
+        result.sources_ = std::move(sources);
+
+        for (const auto& t : tracks)
+        {
+            claim(t.id, "una pista");
+            for (const auto& c : t.clips)
+            {
+                claim(c.id, "un clip");
+                result.validate_clip(c);
+            }
+        }
+        result.tracks_ = std::move(tracks);
+        result.id_counter_ = std::max(next_id, highest);
+        return result;
+    }
 
     std::int64_t project::length() const
     {

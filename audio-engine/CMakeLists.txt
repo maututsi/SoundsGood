@@ -74,12 +74,20 @@ set_target_properties(soundsgood-juce PROPERTIES
 add_library(soundsgood-core STATIC
     src/core/commands/command_history.cpp
     src/core/model/project.cpp
+    src/core/serialization/project_serializer.cpp
 )
 
 target_include_directories(
     soundsgood-core
     PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+# El serializador usa juce::JSON (solo juce_core).
+target_link_libraries(
+    soundsgood-core
+    PUBLIC
+    soundsgood-juce
 )
 
 set_target_properties(soundsgood-core PROPERTIES
@@ -216,6 +224,8 @@ if(SOUNDSGOOD_BUILD_TESTS)
         tests/cpp/import_tests.cpp
         tests/cpp/preview_player_tests.cpp
         tests/cpp/project_model_tests.cpp
+        tests/cpp/project_persistence_tests.cpp
+        tests/cpp/project_serializer_tests.cpp
         tests/cpp/recorder_tests.cpp
         tests/cpp/takes_tests.cpp
         tests/cpp/test_signals.cpp

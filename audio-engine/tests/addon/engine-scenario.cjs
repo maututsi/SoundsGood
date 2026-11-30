@@ -44,7 +44,7 @@ async function main() {
   writeWav(wav, 2)
 
   result.output = addon.startOutput(true)
-  result.opened = addon.openProject('p1', projectFolder)
+  result.opened = await addon.openProject('p1', projectFolder)
 
   const imported = await addon.importFile('p1', wav)
   result.imported = imported
@@ -96,7 +96,7 @@ async function main() {
   assert.equal(removed.tracks.length, 1)
   addon.undo('p1')
   assert.equal(addon.getProject('p1').tracks.length, 2)
-  addon.openProject('p2', path.join(workDir, 'Segundo.sgproj'))
+  await addon.openProject('p2', path.join(workDir, 'Segundo.sgproj'))
   assert.equal(addon.getProject('p2').canUndo, false)
   await addon.importFile('p1', wav)
   assert.equal(addon.getProject('p1').canUndo, false)
@@ -164,6 +164,34 @@ async function main() {
   result.previewEvents = {
     count: previewEvents.length,
     sawPlaying: previewEvents.some((e) => e.playing)
+  }
+
+  // Guardar, cerrar y volver a abrir (etapa 6).
+  const beforeSave = addon.getProject('p1')
+  const saved = addon.saveProject('p1')
+  result.persistence = {
+    dirtyBefore: beforeSave.dirty,
+    dirtyAfter: saved.dirty,
+    fileWritten: fs.existsSync(path.join(projectFolder, 'project.json'))
+  }
+  const mixPeaks = await addon.getMixPeaks('p1', 20)
+  result.mixPeaks = { isFloat32Array: mixPeaks instanceof Float32Array, length: mixPeaks.length, max: Math.max(...mixPeaks) }
+  addon.closeProject('p1')
+  result.persistence.openAfterClose = addon.listOpenProjects()
+  const reopened = await addon.openProject('p1', projectFolder)
+  result.persistence.sameTracks =
+    JSON.stringify(reopened.tracks) === JSON.stringify(beforeSave.tracks) &&
+    JSON.stringify(reopened.sources) === JSON.stringify(beforeSave.sources)
+  result.persistence.reopenedDirty = reopened.dirty
+  result.persistence.missingFiles = reopened.missingFiles
+  const brokenFolder = path.join(workDir, 'Roto.sgproj')
+  fs.mkdirSync(brokenFolder)
+  fs.writeFileSync(path.join(brokenFolder, 'project.json'), '{ roto')
+  try {
+    await addon.openProject('roto', brokenFolder)
+    result.persistence.brokenError = null
+  } catch (error) {
+    result.persistence.brokenError = error.message
   }
 
   addon.shutdown()

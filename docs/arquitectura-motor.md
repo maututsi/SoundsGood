@@ -189,10 +189,11 @@ listDevices(): DeviceInfo[]
 setDevices({ input, output }): Promise<void>
 
 // proyectos
-createProject(name): ProjectState
-openProject(path): Promise<ProjectState>
-saveProject(projectId, path?): Promise<void>
-closeProject(projectId): void
+openProject(projectId, folder): Promise<ProjectState>  // lee project.json y decodifica el audio
+saveProject(projectId, folder?): ProjectState         // escribe project.json (atómico); folder = carpeta actual
+closeProject(projectId): void                          // lo quita de la memoria, sin guardar
+listOpenProjects(): string[]
+getMixPeaks(projectId, count): Promise<Float32Array>   // miniatura de la mezcla
 
 // edición
 execute(projectId, command): ProjectState  // command = { type: 'split_clip', clipId, at }

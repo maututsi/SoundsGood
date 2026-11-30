@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { EngineCommand, EngineProjectState, TransportState } from '../../../shared/engine'
+import {
+  AUTOSAVE_INTERVAL_MS,
+  type EngineCommand,
+  type EngineProjectState,
+  type SaveOptions,
+  type TransportState
+} from '../../../shared/engine'
 import { useAppData } from '../data/app-data'
 import { errorMessage } from '../data/backend'
 
@@ -18,18 +24,35 @@ export interface ProjectEngine {
   chooseAndImport: () => Promise<void>
   /** "Usar" una toma grabada: se agrega como pista nueva. */
   commitTake: (takeId: string) => Promise<void>
+  /** Guarda project.json ahora (Ctrl+S). */
+  save: () => void
+  saving: boolean
   togglePlay: () => void
   seek: (seconds: number) => void
   /** Mueve el cursor `delta` segundos desde donde está. */
   skip: (delta: number) => void
 }
 
+/** Mismo contenido (pistas y fuentes), sin importar el resto del estado. */
+function sameContent(a: EngineProjectState, b: EngineProjectState): boolean {
+  return (
+    JSON.stringify(a.tracks) === JSON.stringify(b.tracks) &&
+    JSON.stringify(a.sources) === JSON.stringify(b.sources)
+  )
+}
+
 /**
  * Abre el proyecto en el motor, lo vuelve el proyecto activo y escucha el
- * transporte. Al salir de la página (o cambiar de proyecto) pausa la reproducción.
+ * transporte. Con el autoguardado activado, guarda cada pocos segundos si hay
+ * cambios y al salir de la página. Al salir también pausa la reproducción.
  */
 export function useProjectEngine(projectId: string, enabled: boolean): ProjectEngine {
-  const { refreshProjects } = useAppData()
+  const { refreshProjects, settings } = useAppData()
+  const autosave = settings.autosave
+  const autosaveRef = useRef(autosave)
+  useEffect(() => {
+    autosaveRef.current = autosave
+  }, [autosave])
   const editing = useRef(false)
   // Cada estado guarda de qué proyecto es: al cambiar de proyecto, el anterior
   // simplemente deja de coincidir (sin reiniciarlo dentro del efecto).
@@ -38,7 +61,13 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
   const project = projectState?.id === projectId ? projectState : null
   const transport = transportState?.projectId === projectId ? transportState : null
   const [importing, setImporting] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const dirty = project?.dirty ?? false
+  const dirtyRef = useRef(dirty)
+  useEffect(() => {
+    dirtyRef.current = dirty
+  }, [dirty])
 
   useEffect(() => {
     if (!enabled) return
@@ -66,8 +95,49 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
       cancelled = true
       stopListening()
       void window.engine.pause().catch(() => undefined)
+      // Al salir del proyecto se guardan sus cambios (Inicio y Mis proyectos
+      // muestran la duración y la miniatura nuevas).
+      if (autosaveRef.current && dirtyRef.current) {
+        void window.engine
+          .saveProject(projectId, { onlyIfDirty: true })
+          .then(() => refreshProjects())
+          .catch(() => undefined)
+      }
     }
-  }, [projectId, enabled])
+  }, [projectId, enabled, refreshProjects])
+
+  const save = useCallback(
+    async (options?: SaveOptions) => {
+      if (!enabled) return
+      setSaving(true)
+      try {
+        const saved = await window.engine.saveProject(projectId, options)
+        if (saved) {
+          // Solo se marca como guardado si nada cambió mientras se guardaba.
+          setProjectState((current) =>
+            current && current.id === saved.id && sameContent(current, saved)
+              ? { ...current, dirty: false }
+              : current
+          )
+          await refreshProjects()
+        }
+      } catch (cause) {
+        setError(errorMessage(cause))
+      } finally {
+        setSaving(false)
+      }
+    },
+    [enabled, projectId, refreshProjects]
+  )
+
+  // Autoguardado: cada pocos segundos, si hay cambios.
+  useEffect(() => {
+    if (!enabled || !autosave) return
+    const timer = setInterval(() => {
+      if (dirtyRef.current && !editing.current) void save({ onlyIfDirty: true })
+    }, AUTOSAVE_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [enabled, autosave, save])
 
   const runImport = useCallback(
     async (work: () => Promise<EngineProjectState | null>) => {
@@ -183,6 +253,8 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
     importFiles,
     chooseAndImport,
     commitTake,
+    save: () => void save(),
+    saving,
     togglePlay,
     seek,
     skip

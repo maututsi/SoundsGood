@@ -17,6 +17,12 @@ export function ProjectTabs(): React.JSX.Element {
   function handleClose(projectId: string): void {
     const neighbor = closeProject(projectId)
     if (projectId === activeId) navigate(neighbor ? projectPath(neighbor) : '/')
+    // El motor guarda los cambios (si hay) y libera el proyecto de la memoria.
+    void window.engine.closeProject(projectId).catch((cause) => {
+      console.error(
+        `No se pudo cerrar el proyecto: ${cause instanceof Error ? cause.message : cause}`
+      )
+    })
   }
 
   async function handleCreate(): Promise<void> {

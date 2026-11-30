@@ -17,6 +17,8 @@ namespace soundsgood::audio
 {
     class audio_engine;
     struct prepared_import;
+    struct prepared_project;
+    struct playback_graph;
 }
 
 namespace soundsgood::api
@@ -63,6 +65,10 @@ namespace soundsgood::api
         std::vector<source_state> sources;
         std::vector<track_state> tracks;
         bool can_undo = false, can_redo = false;
+        /** Hay cambios sin guardar en project.json. */
+        bool dirty = false;
+        /** Archivos de audio/ que no se encontraron al abrir (sus clips suenan en silencio). */
+        std::vector<std::string> missing_files;
     };
 
     struct transport_state
@@ -124,6 +130,12 @@ namespace soundsgood::api
     /** Muestras decodificadas de una fuente (inmutables: se pueden leer desde cualquier hilo). */
     using source_buffer = std::shared_ptr<const juce::AudioBuffer<float>>;
 
+    /** Proyecto leído de disco fuera del hilo principal. */
+    using open_handle = std::shared_ptr<audio::prepared_project>;
+
+    /** Mezcla "compilada" e inmutable de un proyecto (se puede leer desde cualquier hilo). */
+    using mix_handle = std::shared_ptr<const audio::playback_graph>;
+
     /**
      * El motor de audio. Todos los métodos se llaman desde el hilo principal,
      * salvo los estáticos (prepare_import, compute_peaks) y playback_snapshot(),
@@ -140,7 +152,20 @@ namespace soundsgood::api
         output_state start_output(bool force_virtual);
         void stop_output();
 
+        /** Abre el proyecto (leyendo project.json si existe). En la app se usa prepare_open + finish_open. */
         project_state open_project(const std::string& project_id, const std::string& folder);
+        /** Lee project.json y decodifica el audio. Tarda: va en un hilo de trabajo. */
+        static open_handle prepare_open(const std::string& project_id, const std::string& folder);
+        project_state finish_open(const std::string& project_id, const std::string& folder, open_handle loaded);
+        bool is_open(const std::string& project_id) const;
+        std::vector<std::string> open_projects() const;
+        /** Guarda project.json; con `folder`, el proyecto pasa a esa carpeta. */
+        project_state save_project(const std::string& project_id, const std::string& folder = {});
+        /** Lo quita de la memoria sin guardar. */
+        void close_project(const std::string& project_id);
+        mix_handle mix(const std::string& project_id) const;
+        /** Picos de la mezcla (0 – 1) para la miniatura. Tarda: va en un hilo de trabajo. */
+        static std::vector<float> compute_mix_peaks(const mix_handle& mix, int count);
         project_state project(const std::string& project_id) const;
         project_state execute(const std::string& id, core::edit operation);
         project_state undo(const std::string& id);

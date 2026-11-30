@@ -18,6 +18,8 @@ export interface ProjectSummary {
   favorite: boolean
   /** Compartido con otras personas; llega con el backend (etapa 9). */
   shared: boolean
+  /** Picos de la mezcla (0 – 1) para la miniatura; existen desde que se guardó una vez. */
+  peaks?: number[]
 }
 
 export type TrashKind = 'project' | 'sound'

@@ -1,0 +1,149 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include "core/serialization/project_serializer.h"
+
+using namespace soundsgood;
+using Catch::Matchers::ContainsSubstring;
+
+namespace
+{
+    /** Un proyecto con varias pistas, cortes, silencio y una pista vacía. */
+    core::project sample_project()
+    {
+        core::project p("p1");
+        const auto voice = p.add_source("voz con acentos ñ.wav", 96000, 2).id;
+        const auto music = p.add_source("música.flac", 480000, 1).id;
+        const auto first = p.add_track_with_source(voice, "Voz").id;
+        const auto clip = p.tracks()[0].clips[0].id;
+        p.split_clip(clip, 30000);
+        const auto second = p.add_track("Música de fondo").id;
+        p.add_clip(second, music, 1000, 2000, 400000);
+        p.set_track_mute(second, true);
+        p.add_track("Vacía");
+        p.move_clip(clip, first, 500);
+        return p;
+    }
+}
+
+TEST_CASE("Guardar y abrir da el mismo proyecto", "[serializer]")
+{
+    const auto original = sample_project();
+    const auto json = core::to_json(original);
+    const auto restored = core::from_json("p1", json);
+
+    REQUIRE(restored == original);
+    // Y guardarlo otra vez da exactamente el mismo texto.
+    REQUIRE(core::to_json(restored) == json);
+}
+
+TEST_CASE("Los ids nuevos no repiten los que ya estaban guardados", "[serializer]")
+{
+    auto restored = core::from_json("p1", core::to_json(sample_project()));
+    const auto& added = restored.add_track("Nueva");
+
+    for (const auto& t : restored.tracks())
+    {
+        if (&t != &added)
+            REQUIRE(t.id != added.id);
+        for (const auto& c : t.clips)
+            REQUIRE(c.id != added.id);
+    }
+}
+
+TEST_CASE("Un nextId atrasado se corrige con el mayor id guardado", "[serializer]")
+{
+    const std::string json = R"({
+        "format": "soundsgood-project", "version": 1, "sampleRate": 48000, "nextId": 1,
+        "sources": [{ "id": "src-1", "file": "a.wav", "length": 100, "channels": 1 }],
+        "tracks": [{ "id": "trk-9", "name": "A", "muted": false,
+                     "clips": [{ "id": "clp-4", "source": "src-1", "timelineStart": 0, "sourceStart": 0, "sourceEnd": 100 }] }]
+    })";
+    auto restored = core::from_json("p1", json);
+    REQUIRE(restored.id_counter() == 9);
+    REQUIRE(restored.add_track("B").id == "trk-10");
+}
+
+TEST_CASE("El formato guarda la versión y posiciones en samples", "[serializer]")
+{
+    const auto json = core::to_json(sample_project());
+    REQUIRE_THAT(json, ContainsSubstring("\"format\": \"soundsgood-project\""));
+    REQUIRE_THAT(json, ContainsSubstring("\"version\": 1"));
+    REQUIRE_THAT(json, ContainsSubstring("\"sampleRate\": 48000"));
+    REQUIRE_THAT(json, ContainsSubstring("\"sourceEnd\": 400000"));
+}
+
+TEST_CASE("Posiciones mayores a 32 bits se guardan exactas", "[serializer]")
+{
+    core::project p("p1");
+    const auto source = p.add_source("largo.wav", 100, 1).id;
+    const auto track = p.add_track("A").id;
+    const std::int64_t far = 5'000'000'000LL; // ~29 horas a 48 kHz
+    p.add_clip(track, source, far, 0, 100);
+
+    const auto restored = core::from_json("p1", core::to_json(p));
+    REQUIRE(restored.tracks()[0].clips[0].timeline_start == far);
+}
+
+TEST_CASE("JSON inválido o con otra forma da un error claro", "[serializer]")
+{
+    auto error_of = [](const std::string& text) -> std::string {
+        try
+        {
+            core::from_json("p1", text);
+        }
+        catch (const core::serialization_error& error)
+        {
+            return error.what();
+        }
+        return "(sin error)";
+    };
+
+    REQUIRE_THAT(error_of("{ esto no es json"), ContainsSubstring("no es JSON válido"));
+    REQUIRE_THAT(error_of("[1, 2]"), ContainsSubstring("no es un objeto"));
+    REQUIRE_THAT(error_of(R"({ "format": "otra-cosa", "version": 1 })"),
+                 ContainsSubstring("no es un proyecto de Sounds Good"));
+    REQUIRE_THAT(error_of(R"({ "format": "soundsgood-project", "version": 99 })"),
+                 ContainsSubstring("versión más nueva"));
+    REQUIRE_THAT(error_of(R"({ "format": "soundsgood-project", "version": 1, "sampleRate": 44100 })"),
+                 ContainsSubstring("frecuencia de muestreo"));
+    REQUIRE_THAT(error_of(R"({ "format": "soundsgood-project", "version": 1, "sampleRate": 48000, "nextId": 0 })"),
+                 ContainsSubstring("falta \"sources\""));
+    REQUIRE_THAT(error_of(R"({ "format": "soundsgood-project", "version": 1, "sampleRate": 48000, "nextId": 0,
+                               "sources": [{ "id": "src-1", "file": "a.wav", "length": 1.5, "channels": 1 }], "tracks": [] })"),
+                 ContainsSubstring("número entero"));
+    // Todo empieza con el mismo aviso, para mostrarlo tal cual en la app.
+    REQUIRE_THAT(error_of("{"), ContainsSubstring("El archivo project.json está dañado"));
+}
+
+TEST_CASE("Un proyecto incoherente no se abre", "[serializer]")
+{
+    auto error_of = [](const std::string& sources, const std::string& tracks) -> std::string {
+        try
+        {
+            core::from_json("p1", R"({ "format": "soundsgood-project", "version": 1, "sampleRate": 48000, "nextId": 0,
+                                       "sources": )" + sources + R"(, "tracks": )" + tracks + "}");
+        }
+        catch (const core::serialization_error& error)
+        {
+            return error.what();
+        }
+        return "(sin error)";
+    };
+    const std::string one_source = R"([{ "id": "src-1", "file": "a.wav", "length": 100, "channels": 1 }])";
+
+    // Un clip que apunta a una fuente que no existe.
+    REQUIRE_THAT(error_of(one_source, R"([{ "id": "trk-1", "name": "A", "muted": false,
+        "clips": [{ "id": "clp-1", "source": "src-9", "timelineStart": 0, "sourceStart": 0, "sourceEnd": 10 }] }])"),
+                 ContainsSubstring("Rango de clip inválido"));
+    // Un clip que se sale de su fuente.
+    REQUIRE_THAT(error_of(one_source, R"([{ "id": "trk-1", "name": "A", "muted": false,
+        "clips": [{ "id": "clp-1", "source": "src-1", "timelineStart": 0, "sourceStart": 50, "sourceEnd": 200 }] }])"),
+                 ContainsSubstring("Rango de clip inválido"));
+    // Ids repetidos.
+    REQUIRE_THAT(error_of(one_source, R"([{ "id": "src-1", "name": "A", "muted": false, "clips": [] }])"),
+                 ContainsSubstring("repetido"));
+    // Una fuente sin duración.
+    REQUIRE_THAT(error_of(R"([{ "id": "src-1", "file": "a.wav", "length": 0, "channels": 1 }])", "[]"),
+                 ContainsSubstring("no tiene duración"));
+}

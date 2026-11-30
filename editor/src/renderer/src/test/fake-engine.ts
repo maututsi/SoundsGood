@@ -41,6 +41,12 @@ export interface FakeEngine extends EngineBridge {
   projects: Map<string, EngineProjectState>
   /** Tomas pendientes (ni usadas ni descartadas). */
   takes: Map<string, Take>
+  /** Proyectos abiertos en el motor (los cerrados conservan su estado, como si se hubieran guardado). */
+  open: Set<string>
+  /** Cuántas veces se escribió el project.json de cada proyecto. */
+  saves: Map<string, number>
+  /** Simula que al abrir faltan estos archivos de audio. */
+  setMissingFiles(projectId: string, files: string[]): void
 }
 
 export const FAKE_EXAMPLE_SOUNDS: ExampleSound[] = [
@@ -135,12 +141,17 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
     return previewState
   }
 
+  const open = new Set<string>()
+  const saves = new Map<string, number>()
+
   function project(projectId: string): EngineProjectState {
     let state = projects.get(projectId)
     if (!state) {
       state = {
         canUndo: false,
         canRedo: false,
+        dirty: false,
+        missingFiles: [],
         id: projectId,
         sampleRate: SAMPLE_RATE,
         length: 0,
@@ -179,6 +190,7 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
       ...current,
       canUndo: false,
       canRedo: false,
+      dirty: true,
       length: Math.max(current.length, length),
       sources: [...current.sources, { id: sourceId, fileName, length, channels: 2 }],
       tracks: [
@@ -208,6 +220,7 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
     )
     next.canUndo = history(id).past.length > 0
     next.canRedo = history(id).future.length > 0
+    next.dirty = true
     projects.set(id, next)
     if (transport.projectId === id)
       update({ length: next.length, position: Math.min(transport.position, next.length) })
@@ -299,7 +312,32 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
       options.status instanceof Error
         ? Promise.reject(options.status)
         : Promise.resolve(options.status),
-    openProject: vi.fn(async (projectId: string) => project(projectId)),
+    openProject: vi.fn(async (projectId: string) => {
+      open.add(projectId)
+      return project(projectId)
+    }),
+    saveProject: vi.fn(async (projectId: string, options?: { onlyIfDirty?: boolean }) => {
+      if (!open.has(projectId)) return null
+      const current = project(projectId)
+      if (options?.onlyIfDirty && !current.dirty) return null
+      saves.set(projectId, (saves.get(projectId) ?? 0) + 1)
+      const saved = { ...current, dirty: false }
+      projects.set(projectId, saved)
+      return saved
+    }),
+    closeProject: vi.fn(async (projectId: string) => {
+      if (!open.has(projectId)) return
+      if (project(projectId).dirty) await engine.saveProject(projectId, { onlyIfDirty: true })
+      open.delete(projectId)
+      histories.delete(projectId)
+      if (transport.projectId === projectId)
+        update({ projectId: '', playing: false, position: 0, length: 0 })
+    }),
+    open,
+    saves,
+    setMissingFiles: (projectId, files) => {
+      projects.set(projectId, { ...project(projectId), missingFiles: files })
+    },
     importFile: vi.fn(importFile),
     chooseAndImport: vi.fn(async (projectId: string) => {
       let state: EngineProjectState | null = null

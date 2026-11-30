@@ -94,6 +94,22 @@ function checkScenario(result) {
   assert.equal(result.recordingEvents.sawLevel, true)
   assert.equal(result.previewEvents.sawPlaying, true)
 
+  // Guardar → cerrar → abrir da el mismo proyecto (etapa 6).
+  assert.deepEqual(result.persistence, {
+    dirtyBefore: true,
+    dirtyAfter: false,
+    fileWritten: true,
+    openAfterClose: ['p2'],
+    sameTracks: true,
+    reopenedDirty: false,
+    missingFiles: [],
+    brokenError: result.persistence.brokenError
+  })
+  assert.match(result.persistence.brokenError, /El archivo project\.json está dañado/)
+  assert.equal(result.mixPeaks.isFloat32Array, true)
+  assert.equal(result.mixPeaks.length, 20)
+  assert.ok(result.mixPeaks.max > 0.4 && result.mixPeaks.max <= 1, `máx ${result.mixPeaks.max}`)
+
   assert.match(result.afterShutdownError, /ya se cerró/)
 }
 

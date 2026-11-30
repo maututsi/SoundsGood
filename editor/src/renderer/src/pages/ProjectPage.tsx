@@ -37,9 +37,13 @@ export function ProjectPage(): React.JSX.Element {
   const [selection, setSelection] = useState<{ projectId: string; id: string } | null>(null)
   const selected = selection?.projectId === projectId ? selection.id : null
   const selectedClip = engine.project?.tracks.flatMap((t) => t.clips).find((c) => c.id === selected)
-  const [zoom, setZoom] = useState(1)
+  // Cada pestaña conserva su zoom.
+  const [zooms, setZooms] = useState<Record<string, number>>({})
+  const zoom = zooms[projectId] ?? 1
+  const setZoom = (value: number): void =>
+    setZooms((current) => ({ ...current, [projectId]: value }))
   const [dialog, setDialog] = useState<'record' | 'sounds' | null>(null)
-  const { undo, redo } = engine
+  const { undo, redo, save } = engine
   useEffect(() => {
     const handle = (event: KeyboardEvent): void => {
       const target = event.target
@@ -50,6 +54,11 @@ export function ProjectPage(): React.JSX.Element {
         return
       if (!(event.ctrlKey || event.metaKey) || event.repeat) return
       const key = event.key.toLowerCase()
+      if (key === 's') {
+        event.preventDefault()
+        save()
+        return
+      }
       if (key === 'z' || key === 'y') {
         event.preventDefault()
         if (key === 'y' || event.shiftKey) redo()
@@ -58,7 +67,7 @@ export function ProjectPage(): React.JSX.Element {
     }
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
-  }, [undo, redo])
+  }, [undo, redo, save])
 
   // Entrar a un proyecto por su ruta también lo abre en una pestaña.
   useEffect(() => {
@@ -118,6 +127,15 @@ export function ProjectPage(): React.JSX.Element {
         size="md"
         actions={
           <>
+            {engine.project && (
+              <span className={styles.saveStatus} role="status" data-testid="save-status">
+                {engine.saving
+                  ? 'Guardando…'
+                  : engine.project.dirty
+                    ? 'Cambios sin guardar'
+                    : 'Guardado'}
+              </span>
+            )}
             <IconButton
               label="Deshacer"
               icon={<Undo2 size={22} strokeWidth={1.5} />}
@@ -148,6 +166,14 @@ export function ProjectPage(): React.JSX.Element {
         <p className={styles.notice}>
           El motor de audio no está disponible, así que por ahora no se pueden importar ni
           reproducir audios.
+        </p>
+      )}
+
+      {engine.project && engine.project.missingFiles.length > 0 && (
+        <p className={styles.notice} data-testid="missing-files">
+          No se encontraron estos audios en la carpeta del proyecto:{' '}
+          {engine.project.missingFiles.join(', ')}. Sus clips quedan en silencio hasta que vuelvas a
+          ponerlos en la carpeta audio.
         </p>
       )}
 
