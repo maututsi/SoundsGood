@@ -263,13 +263,26 @@ Cómo quedó:
 
 **Objetivo:** completar "Cuenta y configuración".
 
+**Implementada en la rama `feat/etapa-10` (2026-11-30), sobre la etapa 9.**
+
+Validación: 118 pruebas C++ (4 nuevas de dispositivos; la de MP3 se sigue omitiendo), 5 del addon en Node y `electron.exe` (el escenario ahora lista dispositivos y prueba los errores), 346 del editor (41 nuevas) y 20 E2E en Electron (2 nuevas). TypeScript, ESLint y Prettier pasan.
+
+Cómo quedó:
+
+- **Dispositivos** (`audio/devices/device_catalog`): el motor busca las salidas y micrófonos del primer tipo de dispositivo de JUCE que tenga alguno (en Windows, "Windows Audio", el mismo que se abre por defecto). Elegir una salida la vuelve a abrir al momento; el micrófono se usa en la siguiente grabación (no se puede cambiar mientras se graba). Vacío = el predeterminado de Windows. Un nombre que no existe da un error claro ("No se encontró la salida de audio "…". Puede que se haya desconectado.") y no cambia nada. La elección se guarda en `settings.json` (`outputDevice`, `inputDevice`); al arrancar se vuelve a pedir y, si ya no está conectado, se usa el predeterminado sin borrar la elección (Configuración lo avisa). "Buscar de nuevo" vuelve a preguntar por los dispositivos.
+- **Tema oscuro** (D5): no hay diseño, así que es una paleta oscura propia con la misma idea (fondo con manchas de color más tenues, borde iridiscente) y los botones "tinta" invertidos. Los colores fijos de los CSS pasaron a tokens (`--color-surface`, `--color-tint`, …) que en el tema claro dan exactamente los mismos colores; el oscuro solo cambia los tokens (`:root[data-theme='dark']` en `styles/tokens.css`). Automático sigue a Windows y cambia en vivo. El proceso principal usa `nativeTheme.themeSource` para que los botones de la ventana y el fondo antes de cargar sigan el tema. La forma de onda del editor toma su color del tema.
+- **Idioma** (D6: español e inglés): diccionarios planos en `renderer/src/i18n` (`es.ts` es el original; TypeScript revisa que `en.ts` tenga las mismas claves). `useT()` da los textos; las claves `.one` / `.other` son plurales (`Intl.PluralRules`). Fechas y tiempos relativos también se traducen. Los títulos de los diálogos del sistema que abre el proceso principal también. **No se traducen:** los mensajes de error que vienen del motor, del proceso principal y del backend (siguen en español), los nombres que ya se guardaron (p. ej. "Proyecto sin título", "Pista 2") y los datos (títulos de sonidos, categorías).
+- **Atajos del teclado:** solo la lista (sin personalizar). `lib/shortcuts.ts` es la única tabla: el editor la usa para reconocer Espacio, Ctrl+Z, Ctrl+Y / Ctrl+Mayús+Z, Ctrl+S y Esc, y Configuración la muestra con las teclas traducidas.
+- **Consejos al pasar el cursor:** `components/ui/Tooltip` explica cada herramienta en palabras sencillas al pasar el mouse (400 ms) o al llegar con el teclado; Esc lo cierra. Están en las herramientas del clip, deshacer, rehacer, exportar, reproducir, silenciar, grabar y elegir un sonido. Desactivados, no aparece ninguno; los botones de solo ícono conservan su nombre nativo.
+- `SettingsPage` quedó como contenedor; cada sección vive en `components/settings/`.
+
 | # | Paso | Prueba |
 |---|---|---|
-| 10.1 | Audio y micrófono: listar y elegir dispositivos de entrada y salida (motor) | `node:test`: `listDevices` regresa una lista válida; elegir un dispositivo inexistente da un error claro |
-| 10.2 | Apariencia Claro / Oscuro / Automático (falta diseñar el tema oscuro) | Vitest: el tema sigue la preferencia del sistema en Automático |
-| 10.3 | Idioma (ver D6) | Vitest: cambiar idioma cambia los textos |
-| 10.4 | Atajos de teclado (lista y, si se decide, personalización) | Vitest |
-| 10.5 | Consejos al pasar el cursor | Vitest: se muestran o no según la configuración |
+| 10.1 | ✅ Audio y micrófono: listar y elegir dispositivos de entrada y salida (motor) | ✅ `device_catalog_tests.cpp` (forma de la lista, nombre inexistente, predeterminado, no cambiar mientras se graba) y `engine-scenario.test.mjs` (`node:test`, en Node y `electron.exe`): `listDevices` regresa una lista válida; elegir un dispositivo inexistente da un error claro. Vitest: `devices.test.ts`, `settings.test.tsx` y `settings-service.test.ts`. Playwright: la sección lista los dispositivos |
+| 10.2 | ✅ Apariencia Claro / Oscuro / Automático (paleta oscura propia) | ✅ Vitest: `settings.test.tsx` (en Automático el tema sigue la preferencia del sistema, también cuando cambia; Claro y Oscuro no dependen de ella) y `appearance.test.ts`. Playwright: el fondo cambia y el tema sigue al reabrir |
+| 10.3 | ✅ Idioma: español e inglés (D6) | ✅ Vitest: `settings.test.tsx` (cambiar idioma cambia los textos de toda la app y se guarda) e `i18n.test.ts` (mismas claves y variables en los dos idiomas, plurales, fechas en inglés). Playwright: la app reabre en inglés |
+| 10.4 | ✅ Atajos de teclado (solo la lista) | ✅ Vitest: `shortcuts.test.ts` (qué teclas son cada atajo) y `settings.test.tsx` (la lista) |
+| 10.5 | ✅ Consejos al pasar el cursor | ✅ Vitest: `settings.test.tsx` (se muestran con el mouse y con el teclado, Esc los cierra, y no aparecen si están desactivados) |
 
 ---
 

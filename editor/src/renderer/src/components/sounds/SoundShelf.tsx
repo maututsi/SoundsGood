@@ -1,6 +1,7 @@
 import { ChevronRight, EllipsisVertical, Pause, Play, SquarePlus } from 'lucide-react'
 import { useState } from 'react'
 
+import { useT } from '../../data/preferences'
 import type { SoundItem } from '../../data/sounds'
 import { formatDuration } from '../../lib/format'
 import { IconButton } from '../ui/IconButton'
@@ -25,12 +26,14 @@ export interface SoundShelfProps {
 export function SoundShelf({
   title,
   sounds,
-  emptyText = 'Nada por aquí…',
+  emptyText,
   onTogglePlay,
   isPlaying = () => false,
   menuItems
 }: SoundShelfProps): React.JSX.Element {
   const [page, setPage] = useState(0)
+  const t = useT()
+  emptyText ??= t('sounds.nothingHere')
   const pages = Math.max(1, Math.ceil(sounds.length / PAGE_SIZE))
   const current = Math.min(page, pages - 1)
   const visible = sounds.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE)
@@ -55,7 +58,11 @@ export function SoundShelf({
                   <IconButton
                     variant="ink"
                     size="lg"
-                    label={playing ? `Pausar ${sound.title}` : `Escuchar ${sound.title}`}
+                    label={
+                      playing
+                        ? t('sounds.pause', { title: sound.title })
+                        : t('sounds.listen', { title: sound.title })
+                    }
                     aria-pressed={playing}
                     icon={
                       playing ? (
@@ -75,19 +82,19 @@ export function SoundShelf({
                   </div>
                   <IconButton
                     variant="ghost"
-                    label={`Agregar ${sound.title} al proyecto`}
+                    label={t('sounds.addToProject', { title: sound.title })}
                     icon={<SquarePlus size={24} strokeWidth={1.5} />}
                   />
                   {items.length > 0 ? (
                     <Menu
-                      label={`Más opciones de ${sound.title}`}
+                      label={t('projects.more', { name: sound.title })}
                       icon={<EllipsisVertical size={22} />}
                       items={items}
                     />
                   ) : (
                     <IconButton
                       variant="ghost"
-                      label={`Más opciones de ${sound.title}`}
+                      label={t('projects.more', { name: sound.title })}
                       icon={<EllipsisVertical size={22} />}
                     />
                   )}
@@ -99,7 +106,7 @@ export function SoundShelf({
             <IconButton
               variant="orb"
               size="lg"
-              label={`Ver más de ${title}`}
+              label={t('sounds.seeMore', { title })}
               icon={<ChevronRight size={24} />}
               onClick={() => setPage((current + 1) % pages)}
             />

@@ -55,7 +55,10 @@ async function launch(): Promise<void> {
     env
   })
   window = await app.firstWindow()
-  await expect(window.getByRole('navigation', { name: 'Menú principal' })).toBeVisible()
+  // En cualquier idioma (la prueba de Configuración reabre la app en inglés).
+  await expect(
+    window.getByRole('navigation', { name: /^(Menú principal|Main menu)$/ })
+  ).toBeVisible()
 }
 
 test.beforeAll(async () => {
@@ -694,8 +697,13 @@ test('configuración: tema oscuro e inglés se aplican al instante y siguen al r
     window.evaluate(() => document.documentElement.dataset.theme)
 
   await window.getByRole('link', { name: /Cuenta y configuración/ }).click()
+  // Sin sesión el enlace abre en Mi cuenta (etapa 9).
+  await window.getByRole('tab', { name: 'General' }).click()
   await window.getByRole('radio', { name: 'Oscuro' }).click()
-  await expect(window.getByRole('radio', { name: 'Oscuro' })).toHaveAttribute('aria-checked', 'true')
+  await expect(window.getByRole('radio', { name: 'Oscuro' })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  )
   await expect.poll(theme).toBe('dark')
   // El fondo cambia de verdad (no solo el atributo).
   expect(await window.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
