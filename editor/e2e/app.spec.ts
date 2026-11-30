@@ -557,3 +557,51 @@ test('herramientas: volumen, fades y efectos se deshacen y se guardan al reabrir
   await openTool('Velocidad')
   await expect(window.getByLabel('Velocidad (×)')).toHaveValue('2')
 })
+
+test('exportar: Compartir tu audio guarda la mezcla en WAV, FLAC y OGG sin pisar archivos', async () => {
+  const wav = join(sandbox.userData, '..', 'exportar.wav')
+  writeWav(wav, 3)
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await importFromComputer([wav])
+  await expect(window.getByTestId('clip')).toHaveCount(1)
+
+  await window.getByRole('button', { name: 'Exportar', exact: true }).click()
+  await expect(heading('Compartir tu audio')).toBeVisible()
+  await expect(window.getByText('Documentos > SoundsGood')).toBeVisible()
+  await expect(window.getByTestId('size-recommended')).toHaveText(/≈ \d/)
+  await window.getByLabel('Nombre del archivo').fill('Mi mezcla')
+
+  const exportNow = window.getByRole('button', { name: 'Exportar ahora' })
+  const status = window.getByRole('complementary', { name: 'Resumen' }).getByRole('status')
+  const saveFolder = join(sandbox.documents, 'SoundsGood')
+
+  // WAV Recomendada: 24 bits estéreo, 3 s.
+  await exportNow.click()
+  await expect(status).toContainText('Listo: se guardó Mi mezcla.wav')
+  const first = readFileSync(join(saveFolder, 'Mi mezcla.wav'))
+  expect(first.subarray(0, 4).toString('ascii')).toBe('RIFF')
+  expect(Math.abs(first.length - 44 - 3 * 48000 * 2 * 3)).toBeLessThan(100)
+  await window.screenshot({ path: 'test-results/exportar-etapa8.png' })
+
+  // Con el mismo nombre otra vez: no pisa el anterior.
+  await exportNow.click()
+  await expect(status).toContainText('Mi mezcla (2).wav')
+  expect(existsSync(join(saveFolder, 'Mi mezcla.wav'))).toBe(true)
+
+  // FLAC y OGG en otra carpeta (que todavía no existe).
+  const other = join(sandbox.userData, '..', 'Exportados')
+  await mockOpenDialog([other])
+  await window.getByRole('button', { name: 'Cambiar' }).click()
+  await expect(window.getByText(other)).toBeVisible()
+  for (const [format, signature] of [
+    ['flac', 'fLaC'],
+    ['ogg', 'OggS']
+  ]) {
+    await window.getByRole('combobox', { name: 'Formato de salida' }).selectOption(format)
+    await exportNow.click()
+    await expect(status).toContainText(`Mi mezcla.${format}`)
+    const file = readFileSync(join(other, `Mi mezcla.${format}`))
+    expect(file.subarray(0, 4).toString('ascii')).toBe(signature)
+  }
+  expect(readdirSync(other).sort()).toEqual(['Mi mezcla.flac', 'Mi mezcla.ogg'])
+})

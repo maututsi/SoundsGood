@@ -1,6 +1,6 @@
 import { FileOutput, Redo2, Undo2, X } from 'lucide-react'
 import { useEffect, useState, type DragEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import { Timeline } from '../components/editor/Timeline'
 import type { ClipTool } from '../components/editor/clip-tools'
@@ -17,6 +17,7 @@ import { useAppData } from '../data/app-data'
 import { useEngineStatus } from '../data/engine-status'
 import { useOpenProjects } from '../data/open-projects'
 import { useProjectEngine } from '../engine/useProjectEngine'
+import { exportPath } from '../lib/routes'
 import styles from './ProjectPage.module.css'
 
 /** Si el foco está en algo donde Espacio ya hace algo (escribir, presionar un botón). */
@@ -29,6 +30,7 @@ function isInteractive(target: EventTarget | null): boolean {
 
 export function ProjectPage(): React.JSX.Element {
   const { projectId = '' } = useParams()
+  const navigate = useNavigate()
   const { projects } = useAppData()
   const { openProject } = useOpenProjects()
   const engineStatus = useEngineStatus()
@@ -159,7 +161,8 @@ export function ProjectPage(): React.JSX.Element {
               variant="gradient"
               size="lg"
               icon={<FileOutput size={22} strokeWidth={1.5} />}
-              disabled
+              disabled={!hasTracks || engine.importing || engine.processing}
+              onClick={() => navigate(exportPath(projectId))}
             >
               Exportar
             </Button>

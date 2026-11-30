@@ -13,6 +13,7 @@ import type {
   Take,
   TransportState
 } from '../../shared/engine'
+import type { ExportFormat, ExportQuality, ExportSizes } from '../../shared/export'
 
 /** Funciones que exporta soundsgood-addon.node. */
 export interface EngineAddon {
@@ -30,6 +31,15 @@ export interface EngineAddon {
   closeProject(projectId: string): void
   listOpenProjects(): string[]
   getMixPeaks(projectId: string, count: number): Promise<Float32Array>
+  exportProject(
+    projectId: string,
+    path: string,
+    options: { format: ExportFormat; quality: ExportQuality },
+    onProgress?: (fraction: number) => void
+  ): Promise<{ bytes: number }>
+  /** Pide cancelar la exportación en curso; false si no había ninguna. */
+  cancelExport(): boolean
+  estimateExport(projectId: string, format: ExportFormat): Promise<ExportSizes>
   importFile(projectId: string, path: string): Promise<EngineProjectState>
   getPeaks(projectId: string, sourceId: string, samplesPerPeak: number): Promise<Float32Array>
   setActiveProject(projectId: string): TransportState

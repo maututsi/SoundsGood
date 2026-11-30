@@ -12,7 +12,8 @@ export function ProjectTabs(): React.JSX.Element {
   const { tabs, openProject, closeProject } = useOpenProjects()
   const navigate = useNavigate()
   const location = useLocation()
-  const activeId = matchPath('/proyecto/:projectId', location.pathname)?.params.projectId
+  // También en sus subpáginas ("Compartir tu audio").
+  const activeId = matchPath('/proyecto/:projectId/*', location.pathname)?.params.projectId
 
   function handleClose(projectId: string): void {
     const neighbor = closeProject(projectId)

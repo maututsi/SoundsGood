@@ -206,12 +206,25 @@ Detalles en [herramientas-etapa-7.md](herramientas-etapa-7.md).
 
 **Objetivo:** la pantalla "Compartir tu audio" genera un archivo real.
 
+**Implementada en la rama `feat/etapa-8` (2026-11-30).**
+
+Validación: 114 pruebas C++ (7 nuevas de exportación; la de MP3 se sigue omitiendo), 5 del addon en Node y `electron.exe` (el escenario ahora estima, exporta, rechaza una segunda exportación a la vez y cancela), 266 del editor y 17 E2E en Electron (1 nueva, corridas dos veces seguidas). TypeScript y ESLint pasan.
+
+Cómo quedó:
+
+- **Niveles:** OGG Vorbis a 128, 192 y 256 kbps (calidad nominal). WAV a 16 bits, 24 bits y 32 bits flotante. FLAC a 16 bits, 24 bits y 24 bits con compresión máxima (FLAC no admite más de 24 bits: Máxima da el mismo audio en un archivo más chico). Todo a 48 kHz estéreo, la frecuencia del proyecto.
+- **Motor** (`audio/export/exporter`): renderiza la mezcla con `render_block` en un hilo de trabajo y la escribe primero como `<archivo>.part`; solo al terminar la renombra, así que fallar o cancelar no deja nada a medias ni toca un archivo que ya existía. Avisa el avance (como mucho ~100 veces) y revisa la cancelación en cada bloque. Solo hay una exportación a la vez.
+- **Tamaño aproximado:** WAV se calcula exacto. FLAC y OGG se codifican en memoria: completos si la mezcla dura hasta 20 s; si es más larga, 32 tramos de 0.5 s repartidos a lo largo del proyecto, y se escala. Las tarjetas y el resumen lo muestran en unidades de 1000 (como el mockup).
+- **Nombre y carpeta:** el nombre se limpia para Windows (sin `<>:"/\|?*`, sin nombres reservados) y nunca pisa un archivo: si ya existe, `Nombre (2).wav`. La carpeta por defecto es la de guardado de los proyectos; "Cambiar" abre el diálogo del sistema y crea la carpeta si falta. Al terminar, "Mostrar en la carpeta" abre el Explorador con el archivo seleccionado.
+- **Lo que se exporta** es lo que se oye en ese momento (incluye cambios sin guardar); antes de exportar se esperan las ediciones pendientes.
+- **Pantalla:** ruta `/proyecto/:id/exportar`, desde el botón Exportar del proyecto (activo cuando hay pistas). La pestaña del proyecto sigue activa.
+
 | # | Paso | Prueba |
 |---|---|---|
-| 8.1 | `exporter`: render offline de la mezcla en un hilo de trabajo, con progreso y cancelación | Catch2: el archivo exportado, decodificado de nuevo, coincide con el render offline (WAV y FLAC exactos; OGG por energía y duración) |
-| 8.2 | Formatos WAV (16/24 bits), FLAC y OGG Vorbis. Los tres niveles del mockup se traducen a calidad de OGG; en WAV/FLAC se muestran como profundidad de bits | Catch2: cada formato y nivel genera un archivo válido |
-| 8.3 | Estimación de tamaño | Catch2: estimado contra tamaño real, con tolerancia |
-| 8.4 | UI: niveles de calidad, nombre del archivo, carpeta (diálogo nativo), formato, resumen y "Exportar ahora" con barra de progreso | Playwright: exportar un proyecto con un fixture → el archivo existe |
+| 8.1 | ✅ `exporter`: render offline de la mezcla en un hilo de trabajo, con progreso y cancelación | ✅ `exporter_tests.cpp`: WAV 32 bits flotante idéntico al render; WAV y FLAC de 16/24 bits dentro de la cuantización y FLAC igual al WAV de la misma profundidad; OGG con la misma duración (±10 ms) y energía (±10 %); el avance sube hasta 1; cancelar no deja archivo ni `.part` ni toca uno que ya existía |
+| 8.2 | ✅ Formatos WAV (16/24 bits y 32 flotante), FLAC y OGG Vorbis con los tres niveles del mockup | ✅ `exporter_tests.cpp`: cada formato y nivel da un archivo válido a 48 kHz estéreo con su profundidad; más calidad en OGG = archivo más grande |
+| 8.3 | ✅ Estimación de tamaño | ✅ `exporter_tests.cpp`: WAV exacto (±100 bytes); FLAC y OGG cortos ±2 %; una mezcla de 60 s con partes distintas ±20 % |
+| 8.4 | ✅ UI: niveles de calidad, nombre del archivo, carpeta (diálogo nativo), formato, resumen y "Exportar ahora" con barra de progreso y Cancelar | ✅ Vitest: `export.test.tsx` (resumen, tamaños por formato, enviar la configuración, avance, cancelar, error, proyecto vacío), `export-files.test.ts`, `export.test.ts` y `engine-controller.test.ts`. `node:test`: `engine-scenario.test.mjs`. Playwright: exportar a WAV, FLAC y OGG con el motor real y revisar los archivos, sin pisar uno existente |
 
 ---
 

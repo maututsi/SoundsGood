@@ -8,6 +8,7 @@ import { EngineStatusProvider } from './data/EngineStatusContext'
 import { OpenProjectsProvider } from './data/OpenProjectsContext'
 import type { AppData } from './data/types'
 import { HomePage } from './pages/HomePage'
+import { ExportPage } from './pages/ExportPage'
 import { ProjectPage } from './pages/ProjectPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -24,6 +25,7 @@ export function AppRoutes(): React.JSX.Element {
         <Route path="papelera" element={<TrashPage />} />
         <Route path="cuenta" element={<SettingsPage />} />
         <Route path="proyecto/:projectId" element={<ProjectPage />} />
+        <Route path="proyecto/:projectId/exportar" element={<ExportPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

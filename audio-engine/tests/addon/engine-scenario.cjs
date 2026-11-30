@@ -227,6 +227,59 @@ async function main() {
   assert.equal(toolReopened.tracks[0].clips[0].fadeOut, 24000)
   assert.equal(toolReopened.tracks[0].clips[0].speed, 2)
 
+  // Exportar ("Compartir tu audio"): estimado, avance, archivo y cancelación.
+  const exportDir = path.join(workDir, 'Exportados con ñ')
+  const exportedWav = path.join(exportDir, 'Mezcla.wav')
+  const progress = []
+  result.export = {}
+  result.export.estimate = await addon.estimateExport('tools', 'wav')
+  const exported = await addon.exportProject(
+    'tools',
+    exportedWav,
+    { format: 'wav', quality: 'light' },
+    (fraction) => progress.push(fraction)
+  )
+  result.export.bytes = exported.bytes
+  result.export.size = fs.statSync(exportedWav).size
+  result.export.riff = fs.readFileSync(exportedWav).subarray(0, 4).toString('ascii')
+  result.export.progressLast = progress.at(-1)
+  result.export.progressSorted = progress.every((value, i) => i === 0 || value >= progress[i - 1])
+  result.export.toolsLength = toolReopened.length
+
+  // Un proyecto de 30 s para que la exportación dure lo suficiente para cancelarla.
+  const longWav = path.join(workDir, 'larga.wav')
+  writeWav(longWav, 30)
+  await addon.openProject('long', path.join(workDir, 'Larga.sgproj'))
+  await addon.importFile('long', longWav)
+  const running = addon.exportProject('long', path.join(exportDir, 'Larga.ogg'), {
+    format: 'ogg',
+    quality: 'maximum'
+  })
+  try {
+    await addon.exportProject('long', path.join(exportDir, 'Otra.wav'), {
+      format: 'wav',
+      quality: 'light'
+    })
+    result.export.concurrentError = null
+  } catch (error) {
+    result.export.concurrentError = error.message
+  }
+  result.export.cancelReturned = addon.cancelExport()
+  try {
+    await running
+    result.export.cancelCode = null
+  } catch (error) {
+    result.export.cancelCode = error.code
+  }
+  result.export.leftovers = fs.readdirSync(exportDir).filter((name) => name.startsWith('Larga'))
+  result.export.cancelWithoutExport = addon.cancelExport()
+  try {
+    await addon.exportProject('long', exportedWav, { format: 'mp3', quality: 'light' })
+    result.export.badFormat = null
+  } catch (error) {
+    result.export.badFormat = error.message
+  }
+
   addon.shutdown()
   try {
     addon.play()

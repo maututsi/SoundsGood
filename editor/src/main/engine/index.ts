@@ -1,10 +1,13 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
 import { AUDIO_EXTENSIONS, ENGINE_CHANNELS } from '../../shared/engine'
+import type { ExportFolder, ExportFormat, ExportRequest } from '../../shared/export'
+import { prepareExportPath } from '../export/export-files'
 import type { ProjectsService } from '../projects/projects-service'
+import { saveFolderLabel } from '../settings/settings-service'
 import { ensureExampleSounds } from '../sounds/example-sounds'
 import { createEngineController } from './engine-controller'
 import { createEngineService, type EngineService } from './engine-service'
@@ -21,7 +24,19 @@ export function addonPath(): string {
   )
 }
 
-export function registerEngine(projects: ProjectsService): EngineService {
+export interface ExportPlaces {
+  /** Carpeta de guardado de los proyectos (la de exportar por defecto). */
+  saveFolder: () => string
+  /** "Documentos", para mostrar la carpeta como "Documentos > SoundsGood". */
+  documentsDir: string
+}
+
+export function registerEngine(projects: ProjectsService, places: ExportPlaces): EngineService {
+  const folderInfo = (path: string): ExportFolder => ({
+    path,
+    label: saveFolderLabel(path, places.documentsDir)
+  })
+
   const nodeRequire = createRequire(__filename)
 
   const service = createEngineService(addonPath(), {
@@ -76,7 +91,8 @@ export function registerEngine(projects: ProjectsService): EngineService {
         ? await dialog.showOpenDialog(window, options)
         : await dialog.showOpenDialog(options)
       return result.canceled ? [] : result.filePaths
-    }
+    },
+    exportPath: prepareExportPath
   })
 
   ipcMain.handle(ENGINE_CHANNELS.execute, (_event, id, command) => controller.execute(id, command))
@@ -135,6 +151,40 @@ export function registerEngine(projects: ProjectsService): EngineService {
   ipcMain.handle(ENGINE_CHANNELS.exampleSounds, () =>
     ensureExampleSounds(join(app.getPath('userData'), 'sonidos-de-ejemplo'))
   )
+
+  // "Compartir tu audio" (etapa 8). El avance va solo a la ventana que pidió exportar.
+  ipcMain.handle(
+    ENGINE_CHANNELS.estimateExport,
+    (_event, projectId: string, format: ExportFormat) =>
+      controller.estimateExport(projectId, format)
+  )
+  ipcMain.handle(ENGINE_CHANNELS.exportProject, (event, request: ExportRequest) =>
+    controller.exportProject(request, (fraction) => {
+      if (!event.sender.isDestroyed())
+        event.sender.send(ENGINE_CHANNELS.exportProgress, {
+          projectId: request.projectId,
+          fraction
+        })
+    })
+  )
+  ipcMain.handle(ENGINE_CHANNELS.cancelExport, () => controller.cancelExport())
+  ipcMain.handle(ENGINE_CHANNELS.defaultExportFolder, () => folderInfo(places.saveFolder()))
+  ipcMain.handle(ENGINE_CHANNELS.chooseExportFolder, async (event, current: string) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = {
+      title: 'Elige dónde guardar el audio',
+      defaultPath: current || places.saveFolder(),
+      properties: ['openDirectory', 'createDirectory']
+    }
+    const result = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return null
+    return folderInfo(result.filePaths[0])
+  })
+  ipcMain.handle(ENGINE_CHANNELS.showExportedFile, (_event, path: string) => {
+    shell.showItemInFolder(path)
+  })
 
   return service
 }

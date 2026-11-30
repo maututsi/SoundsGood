@@ -33,6 +33,8 @@ export interface RenderAppOptions {
   chosenFiles?: string[]
   /** Si se define, empezar a grabar falla con este mensaje. */
   recordingError?: string
+  /** Carpeta que "elige" el usuario en el diálogo de exportar (null = cancela). */
+  nextExportFolder?: string | null
   /** También simula setInterval (para el autoguardado). */
   fakeIntervals?: boolean
 }
@@ -56,6 +58,7 @@ export function renderApp({
   nextSaveFolder,
   chosenFiles,
   recordingError,
+  nextExportFolder,
   fakeIntervals = false
 }: RenderAppOptions = {}): RenderAppResult {
   vi.useFakeTimers({
@@ -64,7 +67,12 @@ export function renderApp({
   vi.setSystemTime(TEST_NOW)
 
   clearPeaksCache()
-  const fakeEngine = createFakeEngine({ status: engine, chosenFiles, recordingError })
+  const fakeEngine = createFakeEngine({
+    status: engine,
+    chosenFiles,
+    recordingError,
+    nextExportFolder
+  })
   vi.stubGlobal('engine', fakeEngine)
 
   const initialData: AppData = { ...createMockData(TEST_NOW), ...data }

@@ -16,6 +16,7 @@ import type {
   Take,
   TransportState
 } from '../../../shared/engine'
+import type { ExportFormat, ExportProgress, ExportSizes } from '../../../shared/export'
 
 const SAMPLE_RATE = 48000
 
@@ -29,6 +30,14 @@ export interface FakeEngineOptions {
   /** Si se define, startRecording falla con este mensaje (p. ej. sin micrófono). */
   recordingError?: string
   exampleSounds?: ExampleSound[]
+  /** Carpeta que "elige" el usuario en el diálogo de exportar (null = cancela). */
+  nextExportFolder?: string | null
+}
+
+/** Carpeta de exportación por defecto del motor falso. */
+export const FAKE_EXPORT_FOLDER = {
+  path: 'C:\\Users\\Prueba\\Documents\\SoundsGood',
+  label: 'Documentos > SoundsGood'
 }
 
 export interface FakeEngine extends EngineBridge {
@@ -47,6 +56,26 @@ export interface FakeEngine extends EngineBridge {
   saves: Map<string, number>
   /** Simula que al abrir faltan estos archivos de audio. */
   setMissingFiles(projectId: string, files: string[]): void
+  /** Simula un aviso de avance de la exportación. */
+  emitExportProgress(progress: ExportProgress): void
+}
+
+/** Tamaños como los del motor: WAV exacto; FLAC ~60 % de WAV; OGG por su bitrate nominal. */
+export function fakeExportSizes(format: ExportFormat, lengthSamples: number): ExportSizes {
+  const seconds = lengthSamples / SAMPLE_RATE
+  const wav = (bits: number): number => 44 + lengthSamples * 2 * (bits / 8)
+  if (format === 'wav') return { light: wav(16), recommended: wav(24), maximum: wav(32) }
+  if (format === 'flac')
+    return {
+      light: Math.round(wav(16) * 0.6),
+      recommended: Math.round(wav(24) * 0.6),
+      maximum: Math.round(wav(24) * 0.55)
+    }
+  return {
+    light: Math.round((seconds * 128000) / 8),
+    recommended: Math.round((seconds * 192000) / 8),
+    maximum: Math.round((seconds * 256000) / 8)
+  }
 }
 
 export const FAKE_EXAMPLE_SOUNDS: ExampleSound[] = [
@@ -114,6 +143,7 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
   let ids = 0
   const recordingListeners = new Set<(state: RecordingState) => void>()
   const previewListeners = new Set<(state: PreviewState) => void>()
+  const exportListeners = new Set<(progress: ExportProgress) => void>()
   let recordingState: RecordingState = {
     recording: false,
     level: 0,
@@ -477,6 +507,36 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
       return () => previewListeners.delete(listener)
     },
     listExampleSounds: vi.fn(async () => options.exampleSounds ?? FAKE_EXAMPLE_SOUNDS),
+    estimateExport: vi.fn(async (id: string, format: ExportFormat) =>
+      fakeExportSizes(format, project(id).length)
+    ),
+    // Avisa la mitad y el final, y regresa la ruta con la extensión del formato.
+    exportProject: vi.fn(async (request) => {
+      const length = project(request.projectId).length
+      if (length === 0) throw new Error('El proyecto está vacío: no hay nada que exportar.')
+      for (const fraction of [0.5, 1])
+        for (const listener of exportListeners) listener({ projectId: request.projectId, fraction })
+      return {
+        status: 'done' as const,
+        path: `${request.folder}\\${request.fileName}.${request.format}`,
+        bytes: fakeExportSizes(request.format, length)[request.quality]
+      }
+    }),
+    cancelExport: vi.fn(async () => false),
+    onExportProgress: (listener) => {
+      exportListeners.add(listener)
+      return () => exportListeners.delete(listener)
+    },
+    defaultExportFolder: vi.fn(async () => FAKE_EXPORT_FOLDER),
+    chooseExportFolder: vi.fn(async () =>
+      options.nextExportFolder
+        ? { path: options.nextExportFolder, label: options.nextExportFolder }
+        : null
+    ),
+    showExportedFile: vi.fn(async () => undefined),
+    emitExportProgress: (progress) => {
+      for (const listener of exportListeners) listener(progress)
+    },
     emitRecording: (changes) => {
       updateRecording(changes)
     },

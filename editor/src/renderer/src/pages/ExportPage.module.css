@@ -1,0 +1,251 @@
+/* "Compartir tu audio" (mockup Exportar.png). */
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  margin-right: var(--space-3);
+  color: var(--color-text);
+}
+
+.notice {
+  margin-bottom: var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+/* Medidas del mockup a 1280 px: Configuración ~580 px y Resumen ~225 px. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 228px;
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.config {
+  padding: var(--space-5) var(--space-6) var(--space-8);
+}
+
+.cardTitle {
+  margin: 0 0 var(--space-5);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+/* Tres tarjetas de calidad. */
+.qualities {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5);
+  margin-bottom: var(--space-6);
+}
+
+.quality {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-input);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.quality:not(:disabled):hover {
+  border-color: var(--color-ink-soft);
+}
+
+.quality:focus-visible {
+  outline: 2px solid var(--color-lilac);
+  outline-offset: 2px;
+}
+
+.selected,
+.selected:not(:disabled):hover {
+  border: 1.5px solid var(--color-ink);
+  background: var(--gradient-soft);
+}
+
+.qualityName {
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+.qualityDetail {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.qualitySize {
+  font-size: var(--text-md);
+}
+
+/* Como en el mockup, "Guardar en" es un poco más ancho que el nombre. */
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: var(--space-5) var(--space-6);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--color-lilac);
+  outline-offset: 1px;
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 4px 4px 4px var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+}
+
+.folderPath {
+  overflow: hidden;
+  font-size: var(--text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.format {
+  align-self: flex-start;
+}
+
+/* Resumen. */
+.summaryTitle {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+}
+
+.rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.rows dt {
+  color: var(--color-text-secondary);
+}
+
+.rows dd {
+  margin: 0;
+  text-align: right;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.total {
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line-strong);
+}
+
+.export {
+  width: 100%;
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-track);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-ink-soft);
+  transition: width var(--transition-fast);
+}
+
+.progressRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-sm);
+}
+
+.result p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  margin: var(--space-4) 0 0;
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 1239px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 220px;
+    gap: var(--space-4);
+  }
+
+  .qualities {
+    gap: var(--space-3);
+  }
+
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

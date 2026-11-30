@@ -58,7 +58,10 @@ function setup(): {
   const controller = createEngineController({
     addon: () => addon,
     projects,
-    chooseAudioFiles
+    chooseAudioFiles,
+    exportPath: vi.fn(
+      async (folder: string, name: string, format: string) => `${folder}/${name}.${format}`
+    )
   })
   return { addon, projects, chooseAudioFiles, controller }
 }
@@ -170,6 +173,9 @@ describe('engine controller: grabación y vista previa', () => {
       addon: () => addon,
       projects,
       chooseAudioFiles: vi.fn(async () => []),
+      exportPath: vi.fn(
+        async (folder: string, name: string, format: string) => `${folder}/${name}.${format}`
+      ),
       simulatedInput
     })
     return { addon, projects, controller }
@@ -265,7 +271,10 @@ describe('engine controller: guardar y cerrar', () => {
     const controller = createEngineController({
       addon: () => addon,
       projects,
-      chooseAudioFiles: vi.fn(async () => [])
+      chooseAudioFiles: vi.fn(async () => []),
+      exportPath: vi.fn(
+        async (folder: string, name: string, format: string) => `${folder}/${name}.${format}`
+      )
     })
     return { addon, projects, controller, open, dirty }
   }
@@ -350,6 +359,9 @@ describe('engine controller: guardar y cerrar', () => {
         updateSummary: vi.fn(async () => undefined)
       },
       chooseAudioFiles: vi.fn(async () => []),
+      exportPath: vi.fn(
+        async (folder: string, name: string, format: string) => `${folder}/${name}.${format}`
+      ),
       log
     })
     void controller
@@ -398,4 +410,106 @@ it('un fallo de edición no bloquea la siguiente edición en cola', async () => 
   const second = controller.execute('p1', { type: 'set_clip_speed', clipId: 'c1', speed: 2 })
   await rejected
   expect(await second).toEqual(state(48000))
+})
+
+describe('engine controller: exportar', () => {
+  const request = {
+    projectId: 'p1',
+    fileName: 'Episodio 1',
+    folder: 'C:/Exportados',
+    format: 'flac' as const,
+    quality: 'recommended' as const
+  }
+
+  function withExport(length = 96000): ReturnType<typeof setup> {
+    const context = setup()
+    context.addon.openProject = vi.fn(async () => state(length))
+    context.addon.exportProject = vi.fn(async (_id, _path, _options, onProgress) => {
+      onProgress?.(0.5)
+      onProgress?.(1)
+      return { bytes: 1234 }
+    })
+    context.addon.estimateExport = vi.fn(async () => ({ light: 1, recommended: 2, maximum: 3 }))
+    context.addon.cancelExport = vi.fn(() => true)
+    return context
+  }
+
+  it('exporta a la ruta libre que elige exportPath y avisa el avance', async () => {
+    const { addon, controller } = withExport()
+    const progress: number[] = []
+
+    const result = await controller.exportProject(request, (fraction) => progress.push(fraction))
+
+    expect(result).toEqual({ status: 'done', path: 'C:/Exportados/Episodio 1.flac', bytes: 1234 })
+    expect(addon.openProject).toHaveBeenCalledWith('p1', 'C:/Docs/SoundsGood/Demo.sgproj')
+    expect(addon.exportProject).toHaveBeenCalledWith(
+      'p1',
+      'C:/Exportados/Episodio 1.flac',
+      { format: 'flac', quality: 'recommended' },
+      expect.any(Function)
+    )
+    expect(progress).toEqual([0.5, 1])
+  })
+
+  it('espera a que termine la edición pendiente antes de exportar', async () => {
+    const { addon, controller } = withExport()
+    let finish!: (value: EngineProjectState) => void
+    addon.executeAsync = vi.fn(
+      () =>
+        new Promise<EngineProjectState>((resolve) => {
+          finish = resolve
+        })
+    )
+    const editing = controller.execute('p1', { type: 'set_clip_gain', clipId: 'c1', gainDb: -6 })
+    await vi.waitFor(() => expect(addon.executeAsync).toHaveBeenCalledOnce())
+
+    const exporting = controller.exportProject(request)
+    await Promise.resolve()
+    expect(addon.exportProject).not.toHaveBeenCalled()
+
+    finish(state(96000))
+    await Promise.all([editing, exporting])
+    expect(addon.exportProject).toHaveBeenCalledOnce()
+  })
+
+  it('cancelar no es un error: regresa status canceled', async () => {
+    const { addon, controller } = withExport()
+    addon.exportProject = vi.fn(async () => {
+      throw Object.assign(new Error('Se canceló la exportación.'), { code: 'EXPORT_CANCELLED' })
+    })
+
+    expect(await controller.exportProject(request)).toEqual({ status: 'canceled' })
+    expect(controller.cancelExport()).toBe(true)
+  })
+
+  it('otros errores del motor se propagan', async () => {
+    const { addon, controller } = withExport()
+    addon.exportProject = vi.fn(async () => {
+      throw new Error('No se pudo crear el archivo.')
+    })
+
+    await expect(controller.exportProject(request)).rejects.toThrow('No se pudo crear el archivo.')
+  })
+
+  it('sin nombre o con el proyecto vacío no llama al motor', async () => {
+    const { addon, controller } = withExport(0)
+
+    await expect(controller.exportProject({ ...request, fileName: '   ' })).rejects.toThrow(
+      'Escribe un nombre'
+    )
+    await expect(controller.exportProject(request)).rejects.toThrow('El proyecto está vacío')
+    expect(addon.exportProject).not.toHaveBeenCalled()
+  })
+
+  it('el estimado abre el proyecto y pide los tamaños del formato', async () => {
+    const { addon, controller } = withExport()
+
+    expect(await controller.estimateExport('p1', 'ogg')).toEqual({
+      light: 1,
+      recommended: 2,
+      maximum: 3
+    })
+    expect(addon.openProject).toHaveBeenCalled()
+    expect(addon.estimateExport).toHaveBeenCalledWith('p1', 'ogg')
+  })
 })

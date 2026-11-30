@@ -105,6 +105,7 @@ add_library(soundsgood-audio STATIC
     src/audio/dsp/clip_effects.cpp
     src/audio/dsp/time_stretch.cpp
     src/audio/dsp/clip_processor.cpp
+    src/audio/export/exporter.cpp
     src/audio/analysis/waveform_peaks.cpp
     src/audio/audio_engine.cpp
     src/audio/devices/device_service.cpp
@@ -235,6 +236,7 @@ if(SOUNDSGOOD_BUILD_TESTS)
         tests/cpp/command_history_tests.cpp
         tests/cpp/audio_decoder_tests.cpp
         tests/cpp/engine_api_tests.cpp
+        tests/cpp/exporter_tests.cpp
         tests/cpp/graph_exchange_tests.cpp
         tests/cpp/import_tests.cpp
         tests/cpp/preview_player_tests.cpp

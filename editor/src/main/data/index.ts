@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { PROJECTS_CHANNELS, SETTINGS_CHANNELS, type SettingsUpdate } from '../../shared/projects'
 import { createProjectsService, type ProjectsService } from '../projects/projects-service'
-import { createSettingsService } from '../settings/settings-service'
+import { createSettingsService, type SettingsService } from '../settings/settings-service'
 
 /**
  * Carpeta "Documentos". SOUNDSGOOD_DOCUMENTS permite cambiarla en las pruebas
@@ -14,7 +14,11 @@ function documentsDir(): string {
 }
 
 /** Registra los servicios de configuración, proyectos y papelera, y sus canales de IPC. */
-export async function registerData(): Promise<{ projects: ProjectsService }> {
+export async function registerData(): Promise<{
+  projects: ProjectsService
+  settings: SettingsService
+  documentsDir: string
+}> {
   const settings = createSettingsService({
     file: join(app.getPath('userData'), 'settings.json'),
     documentsDir: documentsDir()
@@ -65,5 +69,5 @@ export async function registerData(): Promise<{ projects: ProjectsService }> {
     return settings.setSaveFolder(result.filePaths[0])
   })
 
-  return { projects }
+  return { projects, settings, documentsDir: documentsDir() }
 }

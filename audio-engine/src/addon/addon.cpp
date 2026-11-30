@@ -3,9 +3,10 @@
 //
 // Hilos:
 // - Todas las funciones exportadas corren en el hilo principal de Node.
-// - openProject, importFile, getPeaks, getMixPeaks, commitTake, previewFile y
-//   previewTake hacen el trabajo pesado en hilos de libuv (AsyncWorker) y
-//   regresan una Promise.
+// - openProject, importFile, getPeaks, getMixPeaks, commitTake, previewFile,
+//   previewTake, exportProject y estimateExport hacen el trabajo pesado en hilos
+//   de libuv (AsyncWorker) y regresan una Promise. exportProject avisa su avance
+//   con AsyncProgressWorker.
 // - Hilos "notificadores" leen el estado del transporte, de la vista previa y de
 //   la grabación (solo atómicos) unas 30 veces por segundo y lo mandan a JS con
 //   una ThreadSafeFunction.
@@ -677,6 +678,191 @@ namespace
         });
     }
 
+    // ---------------------------------------------------------------------
+    // Exportar ("Compartir tu audio")
+    // ---------------------------------------------------------------------
+
+    /** Bandera de la exportación en curso (solo una a la vez); null si no hay. */
+    std::shared_ptr<std::atomic<bool>> export_cancel;
+
+    api::export_format read_export_format(Napi::Env env, Napi::Value value)
+    {
+        const auto text = value.IsString() ? value.As<Napi::String>().Utf8Value() : std::string();
+        if (text == "wav") return api::export_format::wav;
+        if (text == "flac") return api::export_format::flac;
+        if (text == "ogg") return api::export_format::ogg;
+        throw Napi::TypeError::New(env, "El formato debe ser wav, flac u ogg");
+    }
+
+    api::export_quality read_export_quality(Napi::Env env, Napi::Value value)
+    {
+        const auto text = value.IsString() ? value.As<Napi::String>().Utf8Value() : std::string();
+        if (text == "light") return api::export_quality::light;
+        if (text == "recommended") return api::export_quality::recommended;
+        if (text == "maximum") return api::export_quality::maximum;
+        throw Napi::TypeError::New(env, "La calidad debe ser light, recommended o maximum");
+    }
+
+    class export_worker : public Napi::AsyncProgressWorker<double>
+    {
+    public:
+        export_worker(Napi::Env env, api::mix_handle mix, api::export_format format, api::export_quality quality,
+                      std::string path, Napi::Value on_progress, std::shared_ptr<std::atomic<bool>> cancel)
+            : Napi::AsyncProgressWorker<double>(env), deferred_(Napi::Promise::Deferred::New(env)),
+              mix_(std::move(mix)), format_(format), quality_(quality), path_(std::move(path)),
+              cancel_(std::move(cancel))
+        {
+            if (on_progress.IsFunction())
+                on_progress_ = Napi::Persistent(on_progress.As<Napi::Function>());
+        }
+
+        Napi::Promise promise() const { return deferred_.Promise(); }
+
+        void Execute(const ExecutionProgress& progress) override
+        {
+            try
+            {
+                bytes_ = api::engine::export_mix(mix_, format_, quality_, path_,
+                                                 [&](double fraction) { progress.Send(&fraction, 1); }, *cancel_);
+            }
+            catch (const std::exception& error)
+            {
+                SetError(error.what());
+            }
+        }
+
+        void OnProgress(const double* data, size_t count) override
+        {
+            if (count > 0 && !on_progress_.IsEmpty())
+                on_progress_.Call({Napi::Number::New(Env(), data[count - 1])});
+        }
+
+        void OnOK() override
+        {
+            finish();
+            Napi::Object result = Napi::Object::New(Env());
+            result.Set("bytes", number(Env(), bytes_));
+            deferred_.Resolve(result);
+        }
+
+        void OnError(const Napi::Error& error) override
+        {
+            finish();
+            if (cancel_->load())
+            {
+                auto cancelled = Napi::Error::New(Env(), "Se canceló la exportación.");
+                cancelled.Set("code", Napi::String::New(Env(), "EXPORT_CANCELLED"));
+                deferred_.Reject(cancelled.Value());
+            }
+            else
+                deferred_.Reject(error.Value());
+        }
+
+    private:
+        void finish()
+        {
+            if (export_cancel == cancel_)
+                export_cancel.reset();
+        }
+
+        Napi::Promise::Deferred deferred_;
+        api::mix_handle mix_;
+        api::export_format format_;
+        api::export_quality quality_;
+        std::string path_;
+        std::shared_ptr<std::atomic<bool>> cancel_;
+        Napi::FunctionReference on_progress_;
+        std::int64_t bytes_ = 0;
+    };
+
+    class estimate_worker : public Napi::AsyncWorker
+    {
+    public:
+        estimate_worker(Napi::Env env, api::mix_handle mix, api::export_format format)
+            : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)), mix_(std::move(mix)),
+              format_(format)
+        {
+        }
+
+        Napi::Promise promise() const { return deferred_.Promise(); }
+
+        void Execute() override
+        {
+            try
+            {
+                estimate_ = api::engine::estimate_export(mix_, format_);
+            }
+            catch (const std::exception& error)
+            {
+                SetError(error.what());
+            }
+        }
+
+        void OnOK() override
+        {
+            Napi::Object result = Napi::Object::New(Env());
+            result.Set("light", number(Env(), estimate_.light));
+            result.Set("recommended", number(Env(), estimate_.recommended));
+            result.Set("maximum", number(Env(), estimate_.maximum));
+            deferred_.Resolve(result);
+        }
+
+        void OnError(const Napi::Error& error) override { deferred_.Reject(error.Value()); }
+
+    private:
+        Napi::Promise::Deferred deferred_;
+        api::mix_handle mix_;
+        api::export_format format_;
+        api::export_estimate estimate_;
+    };
+
+    /** exportProject(projectId, path, { format, quality }, onProgress?) -> Promise<{ bytes }> */
+    Napi::Value export_project(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            const auto env = info.Env();
+            const auto id = string_arg(info, 0, "projectId");
+            const auto path = string_arg(info, 1, "path");
+            if (info.Length() <= 2 || !info[2].IsObject())
+                throw Napi::TypeError::New(env, "Falta el argumento options ({ format, quality })");
+            const auto options = info[2].As<Napi::Object>();
+            const auto format = read_export_format(env, options.Get("format"));
+            const auto quality = read_export_quality(env, options.Get("quality"));
+            if (export_cancel)
+                throw Napi::Error::New(env, "Ya hay una exportación en curso.");
+            auto mix = require_engine(env).mix(id);
+            export_cancel = std::make_shared<std::atomic<bool>>(false);
+            auto* worker = new export_worker(env, std::move(mix), format, quality, path,
+                                             info.Length() > 3 ? info[3] : env.Undefined(), export_cancel);
+            const auto promise = worker->promise();
+            worker->Queue();
+            return promise;
+        });
+    }
+
+    /** Pide cancelar la exportación en curso. Regresa false si no había ninguna. */
+    Napi::Value cancel_export(const Napi::CallbackInfo& info)
+    {
+        if (!export_cancel)
+            return Napi::Boolean::New(info.Env(), false);
+        export_cancel->store(true);
+        return Napi::Boolean::New(info.Env(), true);
+    }
+
+    /** estimateExport(projectId, format) -> Promise<{ light, recommended, maximum }> en bytes. */
+    Napi::Value estimate_export(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            const auto env = info.Env();
+            const auto id = string_arg(info, 0, "projectId");
+            const auto format = read_export_format(env, info.Length() > 1 ? info[1] : env.Undefined());
+            auto* worker = new estimate_worker(env, require_engine(env).mix(id), format);
+            const auto promise = worker->promise();
+            worker->Queue();
+            return promise;
+        });
+    }
+
     Napi::Value get_project(const Napi::CallbackInfo& info)
     {
         return guarded(info, [&]() -> Napi::Value {
@@ -998,6 +1184,9 @@ Napi::Object Init(Napi::Env env, Napi::Object exports)
     exports.Set("closeProject", Napi::Function::New(env, close_project, "closeProject"));
     exports.Set("listOpenProjects", Napi::Function::New(env, list_open_projects, "listOpenProjects"));
     exports.Set("getMixPeaks", Napi::Function::New(env, get_mix_peaks, "getMixPeaks"));
+    exports.Set("exportProject", Napi::Function::New(env, export_project, "exportProject"));
+    exports.Set("cancelExport", Napi::Function::New(env, cancel_export, "cancelExport"));
+    exports.Set("estimateExport", Napi::Function::New(env, estimate_export, "estimateExport"));
     exports.Set("executeAsync", Napi::Function::New(env, execute_async));
     exports.Set("undoAsync", Napi::Function::New(env, undo_async));
     exports.Set("redoAsync", Napi::Function::New(env, redo_async));
