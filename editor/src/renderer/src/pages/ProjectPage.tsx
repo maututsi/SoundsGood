@@ -3,6 +3,7 @@ import { useEffect, useState, type DragEvent } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { Timeline } from '../components/editor/Timeline'
+import { ClipTools } from '../components/editor/ClipTools'
 import { TransportBar } from '../components/editor/TransportBar'
 import { PageHeader } from '../components/layout/PageHeader'
 import { RecordDialog } from '../components/recording/RecordDialog'
@@ -140,14 +141,14 @@ export function ProjectPage(): React.JSX.Element {
               label="Deshacer"
               icon={<Undo2 size={22} strokeWidth={1.5} />}
               size="lg"
-              disabled={!engine.project?.canUndo || engine.importing}
+              disabled={!engine.project?.canUndo || engine.importing || engine.processing}
               onClick={engine.undo}
             />
             <IconButton
               label="Rehacer"
               icon={<Redo2 size={22} strokeWidth={1.5} />}
               size="lg"
-              disabled={!engine.project?.canRedo || engine.importing}
+              disabled={!engine.project?.canRedo || engine.importing || engine.processing}
               onClick={engine.redo}
             />
             <Button
@@ -193,7 +194,7 @@ export function ProjectPage(): React.JSX.Element {
 
       <div className={styles.tools} role="toolbar" aria-label="Edición">
         <Button
-          disabled={!engine.project || engine.importing}
+          disabled={!engine.project || engine.importing || engine.processing}
           onClick={() =>
             engine.execute({ type: 'add_track', name: 'Pista ' + (tracks.length + 1) })
           }
@@ -220,7 +221,7 @@ export function ProjectPage(): React.JSX.Element {
           Cortar
         </Button>
         <Button
-          disabled={!selectedClip || engine.importing}
+          disabled={!selectedClip || engine.importing || engine.processing}
           onClick={() =>
             selectedClip && engine.execute({ type: 'remove_clip', clipId: selectedClip.id })
           }
@@ -264,7 +265,10 @@ export function ProjectPage(): React.JSX.Element {
             engine.importing ? 'Importando…' : 'Arrastra un audio aquí para sumarlo como pista o'
           }
           action={
-            <Button disabled={!engineReady || engine.importing} onClick={() => setDialog('sounds')}>
+            <Button
+              disabled={!engineReady || engine.importing || engine.processing}
+              onClick={() => setDialog('sounds')}
+            >
               Elige un sonido
             </Button>
           }
@@ -273,7 +277,7 @@ export function ProjectPage(): React.JSX.Element {
             <span className={styles.recordHint}>También puedes</span>
             <Button
               icon={<span className={styles.recordDot} />}
-              disabled={!engineReady || engine.importing}
+              disabled={!engineReady || engine.importing || engine.processing}
               onClick={() => setDialog('record')}
             >
               {hasTracks ? 'Grabar nueva pista' : 'Grabar una pista'}
@@ -282,6 +286,16 @@ export function ProjectPage(): React.JSX.Element {
         </DropZone>
       </Card>
 
+      {engine.processing && <p role="status">Procesando clip…</p>}
+      {selectedClip && engine.project && (
+        <ClipTools
+          key={`${projectId}:${selectedClip.id}:${selectedClip.gainDb}:${selectedClip.fadeIn}:${selectedClip.fadeOut}:${selectedClip.smoothFades}:${selectedClip.echo}:${selectedClip.reverb}:${selectedClip.speed}`}
+          clip={selectedClip}
+          sampleRate={engine.project.sampleRate}
+          disabled={engine.importing || engine.processing}
+          execute={engine.execute}
+        />
+      )}
       {hasTracks && (
         <TransportBar
           transport={engine.transport}

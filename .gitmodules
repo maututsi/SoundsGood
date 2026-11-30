@@ -6,3 +6,6 @@
 	path = audio-engine/external/Catch2
 	url = https://github.com/catchorg/Catch2.git
 	shallow = true
+[submodule "audio-engine/external/SoundTouch"]
+	path = audio-engine/external/SoundTouch
+	url = https://codeberg.org/soundtouch/soundtouch.git

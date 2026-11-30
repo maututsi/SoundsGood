@@ -38,6 +38,17 @@ namespace soundsgood::audio
         std::map<std::string, std::shared_ptr<const juce::AudioBuffer<float>>> buffers;
         /** Archivos de audio/ que no se encontraron o no se pudieron leer (sus clips quedan en silencio). */
         std::vector<std::string> missing_files;
+        std::shared_ptr<const playback_graph> graph;
+    };
+
+    struct prepared_edit
+    {
+        core::project model;
+        core::command_history history;
+        std::map<std::string, std::shared_ptr<const juce::AudioBuffer<float>>> buffers;
+        std::shared_ptr<const playback_graph> graph;
+        std::uint64_t revision;
+        std::shared_ptr<const int> identity;
     };
 
     /** Una grabación terminada que todavía no se usa ni se descarta. */
@@ -127,6 +138,9 @@ namespace soundsgood::audio
         void set_active_project(const std::string& project_id);
         const std::string& active_project() const { return active_; }
 
+        std::shared_ptr<prepared_edit> begin_edit(const std::string& id, std::optional<core::edit> operation, bool redo = false);
+        static void process_edit(prepared_edit& edit);
+        const core::project& finish_edit(const prepared_edit& edit);
         const core::project& execute(const std::string& id, core::edit operation);
         const core::project& undo(const std::string& id);
         const core::project& redo(const std::string& id);
@@ -163,6 +177,8 @@ namespace soundsgood::audio
         struct open_project_data
         {
             core::command_history history;
+            std::shared_ptr<const int> identity = std::make_shared<const int>(0);
+            std::shared_ptr<const playback_graph> graph;
             std::string folder;
             std::unique_ptr<core::project> model;
             std::map<std::string, std::shared_ptr<const juce::AudioBuffer<float>>> buffers;

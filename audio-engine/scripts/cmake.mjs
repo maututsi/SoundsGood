@@ -64,7 +64,8 @@ function run(command, args) {
 
 function check_prerequisites() {
     if (!existsSync(join(engine_dir, 'external', 'JUCE', 'CMakeLists.txt')) ||
-        !existsSync(join(engine_dir, 'external', 'Catch2', 'CMakeLists.txt')))
+        !existsSync(join(engine_dir, 'external', 'Catch2', 'CMakeLists.txt')) ||
+        !existsSync(join(engine_dir, 'external', 'SoundTouch', 'CMakeLists.txt')))
         fail('Faltan submódulos. Corre desde la raíz del repo: git submodule update --init --recursive')
 
     if (!existsSync(join(repo_dir, 'node_modules', 'node-addon-api')))
@@ -114,6 +115,8 @@ function copy_addon(destination) {
     const target_dir = resolve(process.cwd(), destination)
     mkdirSync(target_dir, { recursive: true })
     copyFileSync(source, join(target_dir, 'soundsgood-addon.node'))
+    copyFileSync(join(build_dir, config, 'SoundTouchDLL.dll'), join(target_dir, 'SoundTouchDLL.dll'))
+    copyFileSync(join(engine_dir, 'external', 'SoundTouch', 'COPYING.TXT'), join(target_dir, 'SoundTouch-LICENSE.txt'))
     console.log(`Addon copiado a ${join(target_dir, 'soundsgood-addon.node')}`)
 }
 

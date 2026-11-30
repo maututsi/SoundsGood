@@ -29,9 +29,19 @@ namespace soundsgood::core
         std::string source_id;
         /** Dónde empieza en la línea de tiempo. */
         std::int64_t timeline_start = 0;
-        /** Parte de la fuente que se usa: [source_start, source_end). */
+        /** Parte de la fuente procesada a speed: [source_start, source_end). */
         std::int64_t source_start = 0;
         std::int64_t source_end = 0;
+        double speed = 1;
+        // Límites originales: evitan acumular redondeos al cambiar velocidad.
+        double speed_start = -1, speed_end = -1;
+        double gain_db = 0;
+        double echo = 0, reverb = 0;
+        std::int64_t effect_offset = 0, effect_length = 0;
+        std::int64_t fade_in = 0, fade_out = 0;
+        bool smooth_fades = false;
+        // El corte conserva la envolvente del clip original.
+        std::int64_t envelope_offset = 0, envelope_length = 0;
         bool operator==(const clip&) const = default;
 
         std::int64_t length() const { return source_end - source_start; }
@@ -89,6 +99,10 @@ namespace soundsgood::core
         void move_clip(const std::string& clip_id, const std::string& track_id,
                        std::int64_t timeline_start);
         /** Corte en samples absolutos de la línea de tiempo, dentro del clip. */
+        void set_clip_speed(const std::string& id, double speed);
+        void set_clip_effects(const std::string& id, double echo, double reverb);
+        void set_clip_gain(const std::string& id, double db);
+        void set_clip_fades(const std::string& id, std::int64_t in, std::int64_t out, bool smooth);
         void split_clip(const std::string& clip_id, std::int64_t at);
         bool operator==(const project&) const = default;
 

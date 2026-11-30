@@ -113,6 +113,19 @@ namespace soundsgood::core
                 clip_item->setProperty("timelineStart", integer(c.timeline_start));
                 clip_item->setProperty("sourceStart", integer(c.source_start));
                 clip_item->setProperty("sourceEnd", integer(c.source_end));
+                clip_item->setProperty("gainDb", c.gain_db);
+                clip_item->setProperty("speed", c.speed);
+                clip_item->setProperty("speedStart", c.speed_start);
+                clip_item->setProperty("speedEnd", c.speed_end);
+                clip_item->setProperty("echo", c.echo);
+                clip_item->setProperty("reverb", c.reverb);
+                clip_item->setProperty("effectOffset", integer(c.effect_offset));
+                clip_item->setProperty("effectLength", integer(c.effect_length));
+                clip_item->setProperty("fadeIn", integer(c.fade_in));
+                clip_item->setProperty("fadeOut", integer(c.fade_out));
+                clip_item->setProperty("smoothFades", c.smooth_fades);
+                clip_item->setProperty("envelopeOffset", integer(c.envelope_offset));
+                clip_item->setProperty("envelopeLength", integer(c.envelope_length));
                 clips.add(juce::var(clip_item.release()));
             }
             item->setProperty("clips", clips);
@@ -170,6 +183,30 @@ namespace soundsgood::core
                                    read_integer(clip_item, "timelineStart", clip_where),
                                    read_integer(clip_item, "sourceStart", clip_where),
                                    read_integer(clip_item, "sourceEnd", clip_where)});
+                if (version >= 2)
+                {
+                    auto& c = t.clips.back();
+                    const auto& gain = field(clip_item, "gainDb", clip_where);
+                    if (!gain.isDouble() && !gain.isInt() && !gain.isInt64()) fail("gainDb debe ser numérico");
+                    c.gain_db = static_cast<double>(gain);
+                    for (const auto* name : {"echo", "reverb", "speed", "speedStart", "speedEnd"})
+                    {
+                        const auto& amount = field(clip_item, name, clip_where);
+                        if (!amount.isDouble() && !amount.isInt() && !amount.isInt64()) fail("efecto debe ser numérico");
+                    }
+                    c.speed = static_cast<double>(field(clip_item, "speed", clip_where));
+                    c.speed_start = static_cast<double>(field(clip_item, "speedStart", clip_where));
+                    c.speed_end = static_cast<double>(field(clip_item, "speedEnd", clip_where));
+                    c.echo = static_cast<double>(field(clip_item, "echo", clip_where));
+                    c.reverb = static_cast<double>(field(clip_item, "reverb", clip_where));
+                    c.effect_offset = read_integer(clip_item, "effectOffset", clip_where);
+                    c.effect_length = read_integer(clip_item, "effectLength", clip_where);
+                    c.fade_in = read_integer(clip_item, "fadeIn", clip_where);
+                    c.fade_out = read_integer(clip_item, "fadeOut", clip_where);
+                    c.smooth_fades = read_bool(clip_item, "smoothFades", clip_where);
+                    c.envelope_offset = read_integer(clip_item, "envelopeOffset", clip_where);
+                    c.envelope_length = read_integer(clip_item, "envelopeLength", clip_where);
+                }
             }
             tracks.push_back(std::move(t));
         }

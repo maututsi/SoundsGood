@@ -361,3 +361,41 @@ describe('engine controller: guardar y cerrar', () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('Sin permiso'))
   })
 })
+
+it('cerrar espera la edición pendiente y guarda su resultado antes de cerrar', async () => {
+  const { addon, controller } = setup()
+  let finish!: (value: EngineProjectState) => void
+  const pending = new Promise<EngineProjectState>((resolve) => {
+    finish = resolve
+  })
+  addon.executeAsync = vi.fn(() => pending)
+  addon.listOpenProjects = vi.fn(() => ['p1'])
+  addon.getProject = vi.fn(() => ({ ...state(96000), dirty: true }))
+  addon.saveProject = vi.fn(() => state(96000))
+  addon.getMixPeaks = vi.fn(async () => new Float32Array(60))
+  addon.closeProject = vi.fn()
+  const editing = controller.execute('p1', { type: 'set_clip_speed', clipId: 'c1', speed: 0.5 })
+  await vi.waitFor(() => expect(addon.executeAsync).toHaveBeenCalledOnce())
+  const closing = controller.closeProject('p1')
+  await Promise.resolve()
+  expect(addon.saveProject).not.toHaveBeenCalled()
+  expect(addon.closeProject).not.toHaveBeenCalled()
+  finish({ ...state(96000), dirty: true })
+  await Promise.all([editing, closing])
+  expect(addon.saveProject).toHaveBeenCalledOnce()
+  expect(addon.closeProject).toHaveBeenCalledOnce()
+  expect(addon.saveProject).toHaveBeenCalledBefore(vi.mocked(addon.closeProject))
+})
+
+it('un fallo de edición no bloquea la siguiente edición en cola', async () => {
+  const { addon, controller } = setup()
+  addon.executeAsync = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('Falló DSP'))
+    .mockResolvedValueOnce(state(48000))
+  const first = controller.execute('p1', { type: 'set_clip_speed', clipId: 'c1', speed: 0.5 })
+  const rejected = expect(first).rejects.toThrow('Falló DSP')
+  const second = controller.execute('p1', { type: 'set_clip_speed', clipId: 'c1', speed: 2 })
+  await rejected
+  expect(await second).toEqual(state(48000))
+})

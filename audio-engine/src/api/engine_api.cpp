@@ -38,7 +38,7 @@ namespace soundsgood::api
             {
                 track_state t{track.id, track.name, track.muted, {}};
                 for (const auto& clip : track.clips)
-                    t.clips.push_back({clip.id, clip.source_id, clip.timeline_start, clip.source_start, clip.length()});
+                    t.clips.push_back({clip.id, clip.source_id, clip.timeline_start, clip.source_start, clip.length(), clip.gain_db, clip.fade_in, clip.fade_out, clip.smooth_fades, clip.echo, clip.reverb, clip.speed});
                 state.tracks.push_back(std::move(t));
             }
             return state;
@@ -117,6 +117,12 @@ namespace soundsgood::api
     {
         return audio::audio_engine::compute_mix_peaks(*mix, count);
     }
+
+    edit_handle engine::begin_edit(const std::string& id, std::optional<core::edit> operation, bool redo)
+    { return impl_->begin_edit(id, std::move(operation), redo); }
+    void engine::process_edit(const edit_handle& job) { audio::audio_engine::process_edit(*job); }
+    project_state engine::finish_edit(const edit_handle& job)
+    { return project(impl_->finish_edit(*job).id()); }
 
     project_state engine::execute(const std::string& id, core::edit operation)
     {

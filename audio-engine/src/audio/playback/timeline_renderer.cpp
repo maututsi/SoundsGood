@@ -33,7 +33,13 @@ namespace soundsgood::audio
             {
                 // Una fuente mono suena igual en los dos canales.
                 const int source_ch = std::min(ch, in_channels - 1);
-                output.addFrom(ch, out_offset, *clip.buffer, source_ch, in_offset, count);
+                if (clip.processing.fade_in == 0 && clip.processing.fade_out == 0)
+                    output.addFrom(ch, out_offset, *clip.buffer, source_ch, in_offset, count, clip.processing.gain);
+                else
+                    for (int i = 0; i < count; ++i)
+                        output.addSample(ch, out_offset + i, clip.buffer->getSample(source_ch, in_offset + i)
+                            * clip_envelope(clip.processing, clip.envelope_offset + from - clip.timeline_start + i,
+                                            clip.envelope_length));
             }
         }
     }

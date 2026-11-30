@@ -166,3 +166,23 @@ TEST_CASE("Los historiales son independientes y detectan mutaciones externas", "
     REQUIRE(a.p == before);
     REQUIRE(ha.can_undo());
 }
+
+
+TEST_CASE("Volumen y fades se deshacen y rechazan valores inválidos", "[commands][tools]")
+{
+    fixture f;
+    command_history h;
+    const auto original = f.p;
+    h.execute(f.p, set_clip_gain{f.clip_id, 6});
+    h.execute(f.p, set_clip_fades{f.clip_id, 300, 400, true});
+    const auto changed = f.p;
+    REQUIRE(changed.tracks()[0].clips[0].gain_db == 6);
+    REQUIRE(changed.tracks()[0].clips[0].fade_out == 400);
+    REQUIRE_THROWS(h.execute(f.p, set_clip_gain{f.clip_id, std::numeric_limits<double>::infinity()}));
+    REQUIRE_THROWS(h.execute(f.p, set_clip_fades{f.clip_id, 1001, 0, false}));
+    REQUIRE(f.p == changed);
+    h.undo(f.p); h.undo(f.p);
+    REQUIRE(f.p == original);
+    h.redo(f.p); h.redo(f.p);
+    REQUIRE(f.p == changed);
+}

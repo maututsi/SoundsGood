@@ -105,6 +105,10 @@ namespace soundsgood::audio
                 result.missing_files.push_back(source.file_name);
             }
         }
+        result.graph = compile_graph(*result.model, [&](const std::string& id) {
+            const auto it = result.buffers.find(id);
+            return it == result.buffers.end() ? nullptr : it->second;
+        });
         return result;
     }
 
@@ -118,6 +122,7 @@ namespace soundsgood::audio
         entry.folder = folder;
         entry.model = loaded.model ? std::move(loaded.model) : std::make_unique<core::project>(project_id);
         entry.buffers = std::move(loaded.buffers);
+        entry.graph = std::move(loaded.graph);
         entry.missing_files = std::move(loaded.missing_files);
         return *projects_.emplace(project_id, std::move(entry)).first->second.model;
     }
@@ -174,13 +179,13 @@ namespace soundsgood::audio
         return compile_graph(model, [&entry](const std::string& source_id) {
             auto it = entry.buffers.find(source_id);
             return it == entry.buffers.end() ? nullptr : it->second;
-        });
+        }, entry.graph.get());
     }
 
     std::shared_ptr<const playback_graph> audio_engine::mix_graph(const std::string& project_id) const
     {
         const auto& entry = data(project_id);
-        return graph_of(*entry.model, entry);
+        return entry.graph ? entry.graph : graph_of(*entry.model, entry);
     }
 
     std::vector<float> audio_engine::compute_mix_peaks(const playback_graph& graph, int count)
@@ -256,9 +261,15 @@ namespace soundsgood::audio
         auto& entry = data(project_id);
         const auto& source = entry.model->add_source(import.file_name, import.audio.length, import.audio.channels);
         entry.buffers[source.id] = std::move(import.audio.buffer);
-        entry.model->add_track_with_source(source.id, import.track_name);
+        const auto& track = entry.model->add_track_with_source(source.id, import.track_name);
+        auto graph = entry.graph ? std::make_shared<playback_graph>(*entry.graph) : std::make_shared<playback_graph>();
+        const auto& clip = track.clips.front();
+        graph->clips.push_back({entry.buffers.at(source.id), clip.timeline_start, 0, clip.length(),
+            prepare_clip_processing(0, 0, 0, clip.length(), fade_curve::linear), 0, clip.length()});
+        graph->length = entry.model->length();
         entry.history.clear();
         ++entry.revision;
+        entry.graph = std::move(graph);
         republish(project_id);
         return *entry.model;
     }
@@ -295,9 +306,44 @@ namespace soundsgood::audio
         auto history = entry.history;
         change(model, history);
         auto graph = graph_of(model, entry);
+        entry.graph = graph;
         if (id == active_) transport_.set_graph(std::move(graph));
         *entry.model = std::move(model);
         entry.history = std::move(history);
+        ++entry.revision;
+        return *entry.model;
+    }
+
+    std::shared_ptr<prepared_edit> audio_engine::begin_edit(const std::string& id, std::optional<core::edit> operation, bool redo)
+    {
+        const auto& entry = data(id);
+        auto job = std::make_shared<prepared_edit>(prepared_edit{*entry.model, entry.history, entry.buffers, entry.graph, entry.revision, entry.identity});
+        if (operation) job->history.execute(job->model, std::move(*operation));
+        else if (redo) job->history.redo(job->model);
+        else job->history.undo(job->model);
+        return job;
+    }
+
+    void audio_engine::process_edit(prepared_edit& job)
+    {
+        job.graph = compile_graph(job.model, [&](const std::string& id) {
+            const auto it = job.buffers.find(id);
+            return it == job.buffers.end() ? nullptr : it->second;
+        }, job.graph.get());
+    }
+
+    const core::project& audio_engine::finish_edit(const prepared_edit& job)
+    {
+        auto& entry = data(job.model.id());
+        if (entry.identity != job.identity || entry.revision != job.revision)
+            throw engine_error("El proyecto cambió durante el procesamiento. Vuelve a aplicar la herramienta.");
+        if (!job.graph) throw engine_error("El procesamiento no ha terminado.");
+        auto model = std::make_unique<core::project>(job.model);
+        auto history = job.history;
+        if (job.model.id() == active_) transport_.set_graph(job.graph);
+        entry.model = std::move(model);
+        entry.history = std::move(history);
+        entry.graph = job.graph;
         ++entry.revision;
         return *entry.model;
     }
@@ -324,7 +370,7 @@ namespace soundsgood::audio
         if (project_id != active_)
             return;
         const auto& entry = data(project_id);
-        transport_.set_graph(graph_of(*entry.model, entry));
+        transport_.set_graph(entry.graph ? entry.graph : graph_of(*entry.model, entry));
     }
 }
 

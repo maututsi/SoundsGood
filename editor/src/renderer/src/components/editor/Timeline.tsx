@@ -80,8 +80,8 @@ function Clip({
         <WaveformCanvas
           peaks={peaks}
           samplesPerPeak={PEAK_SAMPLES}
-          sourceStart={clip.sourceStart}
-          length={clip.length}
+          sourceStart={Math.round(clip.sourceStart * clip.speed)}
+          length={Math.round(clip.length * clip.speed)}
         />
       </div>
     </div>

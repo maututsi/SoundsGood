@@ -16,6 +16,9 @@ import type {
 
 /** Funciones que exporta soundsgood-addon.node. */
 export interface EngineAddon {
+  executeAsync?(projectId: string, command: EngineCommand): Promise<EngineProjectState>
+  undoAsync?(projectId: string): Promise<EngineProjectState>
+  redoAsync?(projectId: string): Promise<EngineProjectState>
   execute(projectId: string, command: EngineCommand): EngineProjectState
   undo(projectId: string): EngineProjectState
   redo(projectId: string): EngineProjectState

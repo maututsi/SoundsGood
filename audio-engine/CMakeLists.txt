@@ -30,6 +30,13 @@ endif()
 
 add_subdirectory(external/JUCE)
 
+# SoundTouch se distribuye como DLL reemplazable (LGPL); su fuente queda fijada
+# por el submódulo. La utilidad de consola no forma parte de la app.
+set(SOUNDSTRETCH OFF CACHE BOOL "" FORCE)
+set(SOUNDTOUCH_DLL ON CACHE BOOL "" FORCE)
+add_subdirectory(external/SoundTouch)
+set_target_properties(SoundTouchDLL PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
 # Los módulos de JUCE se compilan una sola vez en esta librería estática,
 # que después comparten el addon de Node y las pruebas.
 add_library(soundsgood-juce STATIC)
@@ -95,6 +102,9 @@ set_target_properties(soundsgood-core PROPERTIES
 )
 
 add_library(soundsgood-audio STATIC
+    src/audio/dsp/clip_effects.cpp
+    src/audio/dsp/time_stretch.cpp
+    src/audio/dsp/clip_processor.cpp
     src/audio/analysis/waveform_peaks.cpp
     src/audio/audio_engine.cpp
     src/audio/devices/device_service.cpp
@@ -113,7 +123,9 @@ target_link_libraries(
     PUBLIC
     soundsgood-core
     soundsgood-juce
+    SoundTouchDLL
 )
+target_include_directories(soundsgood-audio PRIVATE external/SoundTouch/source/SoundTouchDLL)
 
 target_compile_definitions(
     soundsgood-audio
@@ -217,6 +229,9 @@ if(SOUNDSGOOD_BUILD_TESTS)
     include(Catch)
 
     add_executable(soundsgood-tests
+        tests/cpp/clip_effects_tests.cpp
+        tests/cpp/time_stretch_tests.cpp
+        tests/cpp/clip_processor_tests.cpp
         tests/cpp/command_history_tests.cpp
         tests/cpp/audio_decoder_tests.cpp
         tests/cpp/engine_api_tests.cpp

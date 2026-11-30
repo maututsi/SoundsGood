@@ -1,0 +1,43 @@
+.panel {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.6);
+}
+.panel h3 {
+  margin: 0 0 12px;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.tools form {
+  flex: 1 1 250px;
+}
+.tools fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  border: 0;
+  padding: 0;
+}
+.tools legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.tools label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tools input,
+.tools select {
+  max-width: 150px;
+  padding: 6px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  font: inherit;
+}

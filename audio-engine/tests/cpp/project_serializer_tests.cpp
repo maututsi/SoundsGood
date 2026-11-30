@@ -68,7 +68,7 @@ TEST_CASE("El formato guarda la versión y posiciones en samples", "[serializer]
 {
     const auto json = core::to_json(sample_project());
     REQUIRE_THAT(json, ContainsSubstring("\"format\": \"soundsgood-project\""));
-    REQUIRE_THAT(json, ContainsSubstring("\"version\": 1"));
+    REQUIRE_THAT(json, ContainsSubstring("\"version\": 2"));
     REQUIRE_THAT(json, ContainsSubstring("\"sampleRate\": 48000"));
     REQUIRE_THAT(json, ContainsSubstring("\"sourceEnd\": 400000"));
 }
@@ -146,4 +146,15 @@ TEST_CASE("Un proyecto incoherente no se abre", "[serializer]")
     // Una fuente sin duración.
     REQUIRE_THAT(error_of(R"([{ "id": "src-1", "file": "a.wav", "length": 0, "channels": 1 }])", "[]"),
                  ContainsSubstring("no tiene duración"));
+}
+
+
+TEST_CASE("Las herramientas y la envolvente cortada sobreviven guardar y abrir", "[serializer][tools]")
+{
+    auto p = sample_project();
+    const auto id = p.tracks()[0].clips[0].id;
+    p.set_clip_gain(id, -7.5);
+    p.set_clip_fades(id, 10000, 20000, true);
+    p.split_clip(id, 10000);
+    REQUIRE(core::from_json("p1", core::to_json(p)) == p);
 }

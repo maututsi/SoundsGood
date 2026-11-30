@@ -2,7 +2,7 @@
 // de tiempo y controlar la reproducción (con el motor falso de test/fake-engine).
 
 import { act, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { renderApp } from '../test/render-app'
 
@@ -238,4 +238,63 @@ describe('edición de la etapa 4', () => {
       within(screen.getByRole('group', { name: 'Pista entrevista.wav' })).queryByTestId('clip')
     ).not.toBeInTheDocument()
   })
+})
+
+it('aplica volumen y fades al clip seleccionado y permite deshacerlos', async () => {
+  const { engine } = await withImportedAudio()
+  fireEvent.click(screen.getByTestId('clip'))
+  fireEvent.change(screen.getByLabelText('Volumen (dB)'), { target: { value: '-6' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar volumen' }))
+  await waitFor(() => expect(engine.projects.get('p1')!.tracks[0].clips[0].gainDb).toBe(-6))
+  fireEvent.change(screen.getByLabelText('Entrada (s)'), { target: { value: '0.5' } })
+  fireEvent.change(screen.getByLabelText('Salida (s)'), { target: { value: '1' } })
+  fireEvent.change(screen.getByLabelText('Curva'), { target: { value: 'smooth' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar desvanecimientos' }))
+  await waitFor(() => expect(engine.projects.get('p1')!.tracks[0].clips[0].fadeIn).toBe(24000))
+  fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+  await waitFor(() => expect(screen.getByLabelText('Entrada (s)')).toHaveValue(0))
+  expect(screen.getByLabelText('Volumen (dB)')).toHaveValue(-6)
+  fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+  await waitFor(() => expect(screen.getByLabelText('Volumen (dB)')).toHaveValue(0))
+})
+
+it('libera las herramientas tras un error del motor y permite reintentar', async () => {
+  const { engine } = await withImportedAudio()
+  fireEvent.click(screen.getByTestId('clip'))
+  vi.mocked(engine.execute).mockRejectedValueOnce(new Error('No se pudo procesar el clip'))
+  fireEvent.change(screen.getByLabelText('Volumen (dB)'), { target: { value: '-6' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar volumen' }))
+  expect(await screen.findByText('No se pudo procesar el clip')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Aplicar volumen' })).toBeEnabled())
+  expect(screen.queryByText('Procesando clip…')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar volumen' }))
+  await waitFor(() => expect(engine.projects.get('p1')!.tracks[0].clips[0].gainDb).toBe(-6))
+})
+
+it('una edición pendiente de otra pestaña no reemplaza el proyecto visible', async () => {
+  const { engine } = await withImportedAudio()
+  const original = engine.execute
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  vi.mocked(engine.execute).mockImplementationOnce(async (id, command) => {
+    await pending
+    return original(id, command)
+  })
+  fireEvent.click(screen.getByTestId('clip'))
+  fireEvent.change(screen.getByLabelText('Volumen (dB)'), { target: { value: '-6' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar volumen' }))
+  expect(await screen.findByText('Procesando clip…')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('tab', { name: 'Episodio 2' }))
+  await screen.findByRole('heading', { name: 'Episodio 2' })
+  await act(async () => {
+    release()
+    await pending
+  })
+  await waitFor(() => expect(engine.projects.get('p1')!.tracks[0].clips[0].gainDb).toBe(-6))
+  expect(screen.queryByTestId('clip')).not.toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Agregar pista' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('tab', { name: 'Episodio 1' }))
+  await screen.findByTestId('clip')
 })

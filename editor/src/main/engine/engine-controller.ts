@@ -60,12 +60,28 @@ export interface EngineController {
 }
 
 export function createEngineController(deps: EngineControllerDeps): EngineController {
+  const edits = new Map<string, Promise<unknown>>()
+  function queueEdit<T>(projectId: string, work: () => Promise<T>): Promise<T> {
+    const previous = edits.get(projectId) ?? Promise.resolve()
+    const job = previous.catch(() => undefined).then(work)
+    edits.set(projectId, job)
+    const remove = (): void => {
+      if (edits.get(projectId) === job) edits.delete(projectId)
+    }
+    void job.then(remove, remove)
+    return job
+  }
+  async function waitForEdits(projectId: string): Promise<void> {
+    while (edits.has(projectId)) await edits.get(projectId)?.catch(() => undefined)
+  }
+
   async function open(projectId: string): Promise<EngineProjectState> {
     // Si el proyecto ya está abierto el motor ignora la carpeta y regresa su estado.
     return deps.addon().openProject(projectId, await deps.projects.folderOf(projectId))
   }
 
   async function importOne(projectId: string, path: string): Promise<EngineProjectState> {
+    await waitForEdits(projectId)
     await open(projectId)
     const state = await deps.addon().importFile(projectId, path)
     await deps.projects.updateDuration(projectId, state.length / state.sampleRate)
@@ -78,6 +94,7 @@ export function createEngineController(deps: EngineControllerDeps): EngineContro
     projectId: string,
     options: SaveOptions = {}
   ): Promise<EngineProjectState | null> {
+    await waitForEdits(projectId)
     // No se abre si no lo está: guardar después de cerrar la pestaña no debe revivirlo.
     if (!isOpen(projectId)) return null
     if (options.onlyIfDirty && !deps.addon().getProject(projectId).dirty) return null
@@ -97,6 +114,7 @@ export function createEngineController(deps: EngineControllerDeps): EngineContro
     saveProject: save,
 
     async closeProject(projectId) {
+      await waitForEdits(projectId)
       if (!isOpen(projectId)) return
       let exists = true
       try {
@@ -111,6 +129,7 @@ export function createEngineController(deps: EngineControllerDeps): EngineContro
     },
 
     async saveAll() {
+      for (const id of [...edits.keys()]) await waitForEdits(id)
       for (const projectId of deps.addon().listOpenProjects()) {
         try {
           await save(projectId, { onlyIfDirty: true })
@@ -122,23 +141,34 @@ export function createEngineController(deps: EngineControllerDeps): EngineContro
       }
     },
 
-    async execute(projectId, command) {
-      await open(projectId)
-      const state = deps.addon().execute(projectId, command)
-      await deps.projects.updateDuration(projectId, state.length / state.sampleRate)
-      return state
+    execute(projectId, command) {
+      return queueEdit(projectId, async () => {
+        await open(projectId)
+        const addon = deps.addon()
+        const state = await (addon.executeAsync
+          ? addon.executeAsync(projectId, command)
+          : addon.execute(projectId, command))
+        await deps.projects.updateDuration(projectId, state.length / state.sampleRate)
+        return state
+      })
     },
-    async undo(projectId) {
-      await open(projectId)
-      const state = deps.addon().undo(projectId)
-      await deps.projects.updateDuration(projectId, state.length / state.sampleRate)
-      return state
+    undo(projectId) {
+      return queueEdit(projectId, async () => {
+        await open(projectId)
+        const addon = deps.addon()
+        const state = await (addon.undoAsync ? addon.undoAsync(projectId) : addon.undo(projectId))
+        await deps.projects.updateDuration(projectId, state.length / state.sampleRate)
+        return state
+      })
     },
-    async redo(projectId) {
-      await open(projectId)
-      const state = deps.addon().redo(projectId)
-      await deps.projects.updateDuration(projectId, state.length / state.sampleRate)
-      return state
+    redo(projectId) {
+      return queueEdit(projectId, async () => {
+        await open(projectId)
+        const addon = deps.addon()
+        const state = await (addon.redoAsync ? addon.redoAsync(projectId) : addon.redo(projectId))
+        await deps.projects.updateDuration(projectId, state.length / state.sampleRate)
+        return state
+      })
     },
 
     importFile: importOne,
@@ -175,6 +205,7 @@ export function createEngineController(deps: EngineControllerDeps): EngineContro
       deps.addon().discardTake(takeId)
     },
     async commitTake(projectId, takeId) {
+      await waitForEdits(projectId)
       await open(projectId)
       const state = await deps.addon().commitTake(projectId, takeId)
       await deps.projects.updateDuration(projectId, state.length / state.sampleRate)

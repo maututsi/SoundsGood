@@ -138,3 +138,22 @@ TEST_CASE("Cortar conserva todas las muestras y silenciar deja solo las otras pi
         REQUIRE(muted.getSample(0, i) == buffer->getSample(0, i));
     }
 }
+
+
+TEST_CASE("Volumen y fades llegan al render y cortar conserva su envolvente", "[renderer][tools]")
+{
+    core::project p("tools");
+    const auto source = p.add_source("a.wav", 200, 1).id;
+    p.add_track_with_source(source, "a");
+    const auto id = p.tracks()[0].clips[0].id;
+    const auto buffer = shared(test::ramp(1, 200));
+    auto compile = [&] { return audio::compile_graph(p, [&](const std::string&) { return buffer; }); };
+    p.set_clip_gain(id, 6);
+    p.set_clip_fades(id, 100, 120, true);
+    const auto original = render(*compile(), 0, 200, 31);
+    REQUIRE(original.getSample(0, 0) == 0);
+    REQUIRE(original.getSample(0, 199) == 0);
+    p.split_clip(id, 73);
+    const auto split = render(*compile(), 0, 200, 17);
+    for (int i = 0; i < 200; ++i) REQUIRE(split.getSample(0, i) == original.getSample(0, i));
+}

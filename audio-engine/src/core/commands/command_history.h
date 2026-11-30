@@ -17,8 +17,12 @@ namespace soundsgood::core
     struct remove_clip { std::string clip_id; };
     struct move_clip { std::string clip_id, track_id; std::int64_t timeline_start; };
     struct split_clip { std::string clip_id; std::int64_t at; };
+    struct set_clip_speed { std::string clip_id; double speed; };
+    struct set_clip_effects { std::string clip_id; double echo, reverb; };
+    struct set_clip_gain { std::string clip_id; double db; };
+    struct set_clip_fades { std::string clip_id; std::int64_t fade_in, fade_out; bool smooth; };
     using edit = std::variant<add_track, remove_track, set_track_mute, add_clip,
-                              remove_clip, move_clip, split_clip>;
+                              remove_clip, move_clip, split_clip, set_clip_gain, set_clip_fades, set_clip_effects, set_clip_speed>;
 
     /** Guarda solo metadatos, nunca muestras de audio. Un fallo no modifica el proyecto. */
     class command
