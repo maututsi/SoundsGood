@@ -1,14 +1,10 @@
 // Modelos que muestra la interfaz. Proyectos, papelera y configuración vienen
-// del disco (etapa 2); usuario y sonidos siguen siendo datos de ejemplo hasta
-// que exista el backend (etapa 9).
+// del disco (etapa 2). La cuenta y los sonidos vienen del backend (etapa 9,
+// shared/account.ts y data/sounds.ts).
 
 import type { Settings } from '../../../shared/projects'
 
 export type { Appearance, Settings } from '../../../shared/projects'
-
-export interface User {
-  name: string
-}
 
 export interface ProjectSummary {
   id: string
@@ -32,31 +28,10 @@ export interface TrashItem {
   deletedAt: Date
 }
 
-export interface Sound {
-  id: string
-  title: string
-  author?: string
-  durationSeconds: number
-}
-
-export interface SoundCategory {
-  id: string
-  title: string
-  sounds: Sound[]
-}
-
-export interface UserSounds {
-  unpublished: Sound[]
-  published: Sound[]
-}
-
 export interface AppData {
-  user: User
   projects: ProjectSummary[]
   trash: TrashItem[]
   trashRetentionDays: number
-  library: SoundCategory[]
-  userSounds: UserSounds
   settings: Settings
   /** Carpeta de guardado para mostrar, p. ej. "Documentos > SoundsGood". */
   saveFolderLabel: string

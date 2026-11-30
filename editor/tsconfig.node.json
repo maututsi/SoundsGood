@@ -7,7 +7,8 @@
     "e2e/**/*",
     "src/main/**/*",
     "src/preload/**/*",
-    "src/shared/**/*"
+    "src/shared/**/*",
+    "../backend/src/contract.ts"
   ],
   "compilerOptions": {
     "composite": true,

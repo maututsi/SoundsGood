@@ -25,3 +25,30 @@
 .upload {
   margin-top: var(--space-8);
 }
+
+.status {
+  color: var(--color-text-secondary);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.problem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.credit {
+  margin-top: var(--space-8);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}

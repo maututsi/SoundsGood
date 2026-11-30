@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router'
 
 import { AppLayout } from './components/layout/AppLayout'
+import { AccountProvider } from './data/AccountContext'
 import { AppDataProvider } from './data/AppDataContext'
 import { createIpcBackend, type DataBackend } from './data/backend'
 import { EngineStatusProvider } from './data/EngineStatusContext'
@@ -46,11 +47,13 @@ export function AppProviders({
 }): React.JSX.Element {
   return (
     <EngineStatusProvider>
-      <AppDataProvider backend={backend} initialData={initialData}>
-        <OpenProjectsProvider initialProjectIds={initialOpenProjectIds}>
-          {children}
-        </OpenProjectsProvider>
-      </AppDataProvider>
+      <AccountProvider>
+        <AppDataProvider backend={backend} initialData={initialData}>
+          <OpenProjectsProvider initialProjectIds={initialOpenProjectIds}>
+            {children}
+          </OpenProjectsProvider>
+        </AppDataProvider>
+      </AccountProvider>
     </EngineStatusProvider>
   )
 }

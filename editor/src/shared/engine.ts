@@ -136,17 +136,6 @@ export interface PreviewState {
   sampleRate: number
 }
 
-/** Sonido local de ejemplo para "Elegir sonidos" (hasta que llegue el backend). */
-export interface ExampleSound {
-  id: string
-  title: string
-  author: string
-  category: string
-  durationSeconds: number
-  /** Ruta del WAV en disco. */
-  path: string
-}
-
 export interface SaveOptions {
   onlyIfDirty?: boolean
 }
@@ -188,7 +177,6 @@ export const ENGINE_CHANNELS = {
   previewSeek: 'engine:preview-seek',
   previewStop: 'engine:preview-stop',
   preview: 'engine:preview',
-  exampleSounds: 'engine:example-sounds',
   estimateExport: 'engine:estimate-export',
   exportProject: 'engine:export-project',
   cancelExport: 'engine:cancel-export',
@@ -260,8 +248,6 @@ export interface EngineBridge {
   chooseExportFolder(current: string): Promise<ExportFolder | null>
   /** Abre el Explorador de archivos con el archivo exportado seleccionado. */
   showExportedFile(path: string): Promise<void>
-  /** Sonidos locales de ejemplo para "Elegir sonidos". */
-  listExampleSounds(): Promise<ExampleSound[]>
   /** Ruta en disco de un archivo arrastrado a la ventana ('' si no viene del disco). */
   pathForFile(file: File): string
 }

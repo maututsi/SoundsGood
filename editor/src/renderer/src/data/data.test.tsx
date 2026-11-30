@@ -74,10 +74,10 @@ describe('createIpcBackend', () => {
 })
 
 function ProjectNames(): React.JSX.Element {
-  const { projects, saveFolderLabel, user } = useAppData()
+  const { projects, saveFolderLabel } = useAppData()
   return (
     <p>
-      {user.name} | {saveFolderLabel} | {projects.map((project) => project.name).join(', ')}
+      {saveFolderLabel} | {projects.map((project) => project.name).join(', ')}
     </p>
   )
 }
@@ -116,7 +116,7 @@ describe('AppDataProvider', () => {
     expect(container).toBeEmptyDOMElement()
 
     expect(await screen.findByText(/Desde disco/)).toHaveTextContent(
-      'Jason Duval | Documentos > SoundsGood | Desde disco'
+      'Documentos > SoundsGood | Desde disco'
     )
   })
 

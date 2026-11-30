@@ -10,7 +10,6 @@ import type {
   EngineBridge,
   EngineProjectState,
   EngineStatus,
-  ExampleSound,
   PreviewState,
   RecordingState,
   Take,
@@ -29,7 +28,8 @@ export interface FakeEngineOptions {
   secondsPerTake?: number
   /** Si se define, startRecording falla con este mensaje (p. ej. sin micrófono). */
   recordingError?: string
-  exampleSounds?: ExampleSound[]
+  /** Duración (segundos) de lo que se carga en la vista previa. */
+  previewSeconds?: number
   /** Carpeta que "elige" el usuario en el diálogo de exportar (null = cancela). */
   nextExportFolder?: string | null
 }
@@ -77,57 +77,6 @@ export function fakeExportSizes(format: ExportFormat, lengthSamples: number): Ex
     maximum: Math.round((seconds * 256000) / 8)
   }
 }
-
-export const FAKE_EXAMPLE_SOUNDS: ExampleSound[] = [
-  {
-    id: 'campanita',
-    title: 'Campanita',
-    author: 'Sounds Good',
-    category: 'Efectos',
-    durationSeconds: 1.6,
-    path: 'C:\\Ejemplos\\campanita.wav'
-  },
-  {
-    id: 'click',
-    title: 'Click',
-    author: 'Sounds Good',
-    category: 'Efectos',
-    durationSeconds: 0.25,
-    path: 'C:\\Ejemplos\\click.wav'
-  },
-  {
-    id: 'burbuja',
-    title: 'Burbuja',
-    author: 'Sounds Good',
-    category: 'Efectos',
-    durationSeconds: 0.5,
-    path: 'C:\\Ejemplos\\burbuja.wav'
-  },
-  {
-    id: 'viento',
-    title: 'Viento',
-    author: 'Sounds Good',
-    category: 'Efectos',
-    durationSeconds: 3,
-    path: 'C:\\Ejemplos\\viento.wav'
-  },
-  {
-    id: 'ruido',
-    title: 'Ruido rosa',
-    author: 'Sounds Good',
-    category: 'Efectos',
-    durationSeconds: 2,
-    path: 'C:\\Ejemplos\\ruido.wav'
-  },
-  {
-    id: 'tono-440',
-    title: 'Tono de 440 Hz',
-    author: 'Sounds Good',
-    category: 'Tonos',
-    durationSeconds: 2,
-    path: 'C:\\Ejemplos\\tono-440.wav'
-  }
-]
 
 export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
   const projects = new Map<string, EngineProjectState>()
@@ -434,7 +383,7 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    pathForFile: (file: File) => `C:\\Audio\\${file.name}`,
+    pathForFile: vi.fn((file: File) => `C:\\Audio\\${file.name}`),
     emit: (changes) => {
       update(changes)
     },
@@ -479,16 +428,13 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
       recordingListeners.add(listener)
       return () => recordingListeners.delete(listener)
     },
-    previewFile: vi.fn(async (path: string) => {
-      const sound = (options.exampleSounds ?? FAKE_EXAMPLE_SOUNDS).find(
-        (item) => item.path === path
-      )
-      return updatePreview({
+    previewFile: vi.fn(async () =>
+      updatePreview({
         playing: true,
         position: 0,
-        length: Math.round((sound?.durationSeconds ?? 2) * SAMPLE_RATE)
+        length: Math.round((options.previewSeconds ?? 2) * SAMPLE_RATE)
       })
-    }),
+    ),
     previewTake: vi.fn(async (takeId: string) => {
       const take = takes.get(takeId)
       if (!take) throw new Error('No se encontró la grabación.')
@@ -506,7 +452,6 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
       previewListeners.add(listener)
       return () => previewListeners.delete(listener)
     },
-    listExampleSounds: vi.fn(async () => options.exampleSounds ?? FAKE_EXAMPLE_SOUNDS),
     estimateExport: vi.fn(async (id: string, format: ExportFormat) =>
       fakeExportSizes(format, project(id).length)
     ),

@@ -8,7 +8,6 @@ import type { ExportFolder, ExportFormat, ExportRequest } from '../../shared/exp
 import { prepareExportPath } from '../export/export-files'
 import type { ProjectsService } from '../projects/projects-service'
 import { saveFolderLabel } from '../settings/settings-service'
-import { ensureExampleSounds } from '../sounds/example-sounds'
 import { createEngineController } from './engine-controller'
 import { createEngineService, type EngineService } from './engine-service'
 
@@ -147,10 +146,6 @@ export function registerEngine(projects: ProjectsService, places: ExportPlaces):
     controller.previewSeek(seconds)
   )
   ipcMain.handle(ENGINE_CHANNELS.previewStop, () => controller.previewStop())
-  // Los sonidos de ejemplo se generan en la carpeta de datos de la app la primera vez.
-  ipcMain.handle(ENGINE_CHANNELS.exampleSounds, () =>
-    ensureExampleSounds(join(app.getPath('userData'), 'sonidos-de-ejemplo'))
-  )
 
   // "Compartir tu audio" (etapa 8). El avance va solo a la ventana que pidió exportar.
   ipcMain.handle(

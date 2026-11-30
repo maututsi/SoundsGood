@@ -1,8 +1,9 @@
-import { Folder, House, Music, Trash2, type LucideIcon } from 'lucide-react'
+import { Folder, House, Music, Trash2, UserRound, type LucideIcon } from 'lucide-react'
 import { NavLink } from 'react-router'
 
-import { useAppData } from '../../data/app-data'
+import { useAccount } from '../../data/account'
 import { initials } from '../../lib/format'
+import { ACCOUNT_SECTION_PATH } from '../../lib/routes'
 import styles from './Sidebar.module.css'
 
 interface NavItem {
@@ -23,7 +24,9 @@ function linkClass({ isActive }: { isActive: boolean }): string {
 }
 
 export function Sidebar(): React.JSX.Element {
-  const { user } = useAppData()
+  const { account, status } = useAccount()
+  // Sin sesión, el enlace invita a iniciarla (se hace en Mi cuenta).
+  const name = account?.name ?? (status === 'loading' ? 'Cuenta' : 'Iniciar sesión')
 
   return (
     <aside className={['iridescent', styles.sidebar].join(' ')}>
@@ -44,16 +47,16 @@ export function Sidebar(): React.JSX.Element {
       </nav>
 
       <NavLink
-        to="/cuenta"
+        to={account ? '/cuenta' : ACCOUNT_SECTION_PATH}
         className={({ isActive }) =>
           [styles.user, isActive && styles.active].filter(Boolean).join(' ')
         }
       >
         <span className={styles.avatar} aria-hidden="true">
-          {initials(user.name)}
+          {account ? initials(account.name) : <UserRound size={20} strokeWidth={1.75} />}
         </span>
         <span className={styles.userText}>
-          <span className={styles.userName}>{user.name}</span>
+          <span className={styles.userName}>{name}</span>
           <span className={styles.userHint}>Cuenta y configuración</span>
         </span>
       </NavLink>
