@@ -23,46 +23,14 @@
 }
 
 .section:hover:not(.current) {
-  background: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--color-surface) 50%, transparent);
 }
 
 .current {
   border-color: var(--color-line-strong);
-  background: var(--color-white);
+  background: var(--color-surface);
 }
 
 .panel {
   padding: var(--space-3) var(--space-6);
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-6);
-  padding: var(--space-4) 0;
-}
-
-.row + .row {
-  border-top: 1px solid var(--color-line);
-}
-
-.description {
-  margin-top: 2px;
-  color: var(--color-text-secondary);
-}
-
-.control {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-}
-
-.error {
-  color: var(--color-danger);
-}
-
-.soon {
-  padding: var(--space-4) 0;
-  color: var(--color-text-secondary);
 }

@@ -2,6 +2,7 @@
 // No depende de Electron para poder probarse con Vitest.
 
 import type {
+  AudioDevices,
   EngineCommand,
   EngineOutput,
   EngineProjectState,
@@ -25,6 +26,9 @@ export interface EngineAddon {
   redo(projectId: string): EngineProjectState
   getVersion(): EngineVersion
   startOutput(forceVirtual: boolean): EngineOutput
+  listDevices(): AudioDevices
+  setOutputDevice(name: string): EngineOutput
+  setInputDevice(name: string): void
   openProject(projectId: string, folder: string): Promise<EngineProjectState>
   getProject(projectId: string): EngineProjectState
   saveProject(projectId: string, folder?: string): EngineProjectState

@@ -24,10 +24,10 @@ body {
   /* Manchas de color del fondo: rosa arriba a la izquierda, lila arriba a la
      derecha y verde menta abajo al centro. */
   background-image:
-    radial-gradient(40% 35% at 12% 4%, rgba(255, 179, 222, 0.75), transparent 70%),
-    radial-gradient(35% 40% at 88% 8%, rgba(199, 181, 255, 0.5), transparent 70%),
-    radial-gradient(30% 30% at 46% 100%, rgba(170, 235, 205, 0.7), transparent 70%),
-    radial-gradient(45% 45% at 96% 92%, rgba(255, 255, 255, 0.8), transparent 70%);
+    radial-gradient(40% 35% at 12% 4%, var(--blob-pink), transparent 70%),
+    radial-gradient(35% 40% at 88% 8%, var(--blob-lilac), transparent 70%),
+    radial-gradient(30% 30% at 46% 100%, var(--blob-mint), transparent 70%),
+    radial-gradient(45% 45% at 96% 92%, var(--blob-light), transparent 70%);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }

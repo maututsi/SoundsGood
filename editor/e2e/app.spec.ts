@@ -55,7 +55,10 @@ async function launch(): Promise<void> {
     env
   })
   window = await app.firstWindow()
-  await expect(window.getByRole('navigation', { name: 'Menú principal' })).toBeVisible()
+  // En cualquier idioma (la prueba de Configuración reabre la app en inglés).
+  await expect(
+    window.getByRole('navigation', { name: /^(Menú principal|Main menu)$/ })
+  ).toBeVisible()
 }
 
 test.beforeAll(async () => {
@@ -687,4 +690,54 @@ test('exportar: Compartir tu audio guarda la mezcla en WAV, FLAC y OGG sin pisar
     expect(file.subarray(0, 4).toString('ascii')).toBe(signature)
   }
   expect(readdirSync(other).sort()).toEqual(['Mi mezcla.flac', 'Mi mezcla.ogg'])
+})
+
+test('configuración: tema oscuro e inglés se aplican al instante y siguen al reabrir', async () => {
+  const theme = (): Promise<string | undefined> =>
+    window.evaluate(() => document.documentElement.dataset.theme)
+
+  await window.getByRole('link', { name: /Cuenta y configuración/ }).click()
+  // Sin sesión el enlace abre en Mi cuenta (etapa 9).
+  await window.getByRole('tab', { name: 'General' }).click()
+  await window.getByRole('radio', { name: 'Oscuro' }).click()
+  await expect(window.getByRole('radio', { name: 'Oscuro' })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  )
+  await expect.poll(theme).toBe('dark')
+  // El fondo cambia de verdad (no solo el atributo).
+  expect(await window.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
+    'rgb(18, 16, 23)'
+  )
+  // Captura para revisar el tema a ojo (queda en test-results/), sin transiciones a medias.
+  await window.waitForTimeout(300)
+  await window.screenshot({ path: test.info().outputPath('configuracion-oscuro.png') })
+
+  await window.getByRole('combobox', { name: 'Idioma' }).selectOption('en')
+  await expect(heading('Account and settings')).toBeVisible()
+  await window.getByRole('tab', { name: 'Keyboard shortcuts' }).click()
+  await expect(window.getByText('Play or pause')).toBeVisible()
+
+  await app.close()
+  await launch()
+
+  await expect(heading('What do you want to create today?')).toBeVisible()
+  await expect.poll(theme).toBe('dark')
+  await window.screenshot({ path: test.info().outputPath('inicio-oscuro-ingles.png') })
+  const saved = JSON.parse(readFileSync(join(sandbox.userData, 'settings.json'), 'utf8'))
+  expect(saved).toMatchObject({ appearance: 'dark', language: 'en' })
+})
+
+test('configuración: Audio y micrófono lista los dispositivos', async () => {
+  await window.getByRole('link', { name: /Cuenta y configuración/ }).click()
+  await window.getByRole('tab', { name: 'Audio y micrófono' }).click()
+
+  // La lista depende de la máquina (el CI no tiene tarjeta de sonido): siempre
+  // está la opción del predeterminado de Windows, que es la elegida al empezar.
+  const output = window.getByRole('combobox', { name: 'Bocinas o audífonos' })
+  await expect(output).toHaveValue('')
+  await expect(output.locator('option').first()).toHaveText(/^Predeterminado de Windows/)
+  await expect(
+    window.getByRole('combobox', { name: 'Micrófono' }).locator('option').first()
+  ).toHaveText(/^Predeterminado de Windows/)
 })

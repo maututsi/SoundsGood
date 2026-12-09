@@ -1,9 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron'
 import { join } from 'node:path'
 
 import { PROJECTS_CHANNELS, SETTINGS_CHANNELS, type SettingsUpdate } from '../../shared/projects'
 import { createProjectsService, type ProjectsService } from '../projects/projects-service'
 import { createSettingsService, type SettingsService } from '../settings/settings-service'
+import { dialogTexts } from '../dialog-texts'
+import { themeSource } from '../window/appearance'
 
 /**
  * Carpeta "Documentos". SOUNDSGOOD_DOCUMENTS permite cambiarla en las pruebas
@@ -24,7 +26,8 @@ export async function registerData(): Promise<{
     documentsDir: documentsDir()
   })
   // Carga la configuración antes de atender cualquier pedido de proyectos.
-  await settings.get()
+  const { settings: initial } = await settings.get()
+  nativeTheme.themeSource = themeSource(initial.appearance)
 
   const projects = createProjectsService({ root: () => settings.saveFolder() })
 
@@ -52,13 +55,15 @@ export async function registerData(): Promise<{
   ipcMain.handle(PROJECTS_CHANNELS.emptyTrash, () => projects.emptyTrash())
 
   ipcMain.handle(SETTINGS_CHANNELS.get, () => settings.get())
-  ipcMain.handle(SETTINGS_CHANNELS.update, (_event, changes: SettingsUpdate) =>
-    settings.update(changes)
-  )
+  ipcMain.handle(SETTINGS_CHANNELS.update, async (_event, changes: SettingsUpdate) => {
+    const state = await settings.update(changes)
+    nativeTheme.themeSource = themeSource(state.settings.appearance)
+    return state
+  })
   ipcMain.handle(SETTINGS_CHANNELS.chooseSaveFolder, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = {
-      title: 'Elige dónde guardar tus proyectos',
+      title: dialogTexts(settings.language()).chooseSaveFolder,
       defaultPath: settings.saveFolder(),
       properties: ['openDirectory', 'createDirectory']
     }

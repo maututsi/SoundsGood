@@ -5,9 +5,12 @@ import { join } from 'node:path'
 
 import { AUDIO_EXTENSIONS, ENGINE_CHANNELS } from '../../shared/engine'
 import type { ExportFolder, ExportFormat, ExportRequest } from '../../shared/export'
+import type { Language } from '../../shared/projects'
+import { dialogTexts } from '../dialog-texts'
 import { prepareExportPath } from '../export/export-files'
 import type { ProjectsService } from '../projects/projects-service'
 import { saveFolderLabel } from '../settings/settings-service'
+import { applySavedDevices, type SavedDevices } from './devices'
 import { createEngineController } from './engine-controller'
 import { createEngineService, type EngineService } from './engine-service'
 
@@ -28,6 +31,10 @@ export interface ExportPlaces {
   saveFolder: () => string
   /** "Documentos", para mostrar la carpeta como "Documentos > SoundsGood". */
   documentsDir: string
+  /** Salida y micrófono guardados en la configuración. */
+  savedDevices: () => Promise<SavedDevices>
+  /** Idioma de Configuración, para los títulos de los diálogos. */
+  language: () => Language
 }
 
 export function registerEngine(projects: ProjectsService, places: ExportPlaces): EngineService {
@@ -58,6 +65,11 @@ export function registerEngine(projects: ProjectsService, places: ExportPlaces):
     service.addon().onTransport((state) => broadcast(ENGINE_CHANNELS.transport, state))
     service.addon().onPreview((state) => broadcast(ENGINE_CHANNELS.preview, state))
     service.addon().onRecording((state) => broadcast(ENGINE_CHANNELS.recording, state))
+    void places
+      .savedDevices()
+      .then((saved) =>
+        applySavedDevices(service.addon(), saved, (message) => console.error(message))
+      )
     // Antes de salir se guardan los proyectos con cambios (una sola vez).
     let savedBeforeQuit = false
     app.on('before-quit', (event) => {
@@ -82,7 +94,7 @@ export function registerEngine(projects: ProjectsService, places: ExportPlaces):
     chooseAudioFiles: async () => {
       const window = BrowserWindow.getFocusedWindow()
       const options: Electron.OpenDialogOptions = {
-        title: 'Elige uno o más audios',
+        title: dialogTexts(places.language()).chooseAudio,
         properties: ['openFile', 'multiSelections'],
         filters: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS }]
       }
@@ -98,6 +110,13 @@ export function registerEngine(projects: ProjectsService, places: ExportPlaces):
   ipcMain.handle(ENGINE_CHANNELS.undo, (_event, id) => controller.undo(id))
   ipcMain.handle(ENGINE_CHANNELS.redo, (_event, id) => controller.redo(id))
   ipcMain.handle(ENGINE_CHANNELS.status, () => service.status())
+  ipcMain.handle(ENGINE_CHANNELS.listDevices, () => service.addon().listDevices())
+  ipcMain.handle(ENGINE_CHANNELS.setOutputDevice, (_event, name: string) =>
+    service.addon().setOutputDevice(name)
+  )
+  ipcMain.handle(ENGINE_CHANNELS.setInputDevice, (_event, name: string) =>
+    service.addon().setInputDevice(name)
+  )
   ipcMain.handle(ENGINE_CHANNELS.openProject, (_event, projectId: string) =>
     controller.openProject(projectId)
   )
@@ -167,7 +186,7 @@ export function registerEngine(projects: ProjectsService, places: ExportPlaces):
   ipcMain.handle(ENGINE_CHANNELS.chooseExportFolder, async (event, current: string) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = {
-      title: 'Elige dónde guardar el audio',
+      title: dialogTexts(places.language()).chooseExportFolder,
       defaultPath: current || places.saveFolder(),
       properties: ['openDirectory', 'createDirectory']
     }

@@ -11,6 +11,8 @@ import { SegmentedControl } from '../components/ui/SegmentedControl'
 import { Waveform } from '../components/ui/Waveform'
 import { useAppData } from '../data/app-data'
 import { useOpenProjects } from '../data/open-projects'
+import { useT } from '../data/preferences'
+import type { MessageKey } from '../i18n'
 import type { ProjectSummary } from '../data/types'
 import { THUMBNAIL_PEAKS } from '../../../shared/engine'
 import { mockPeaks } from '../lib/mock-peaks'
@@ -20,10 +22,10 @@ import styles from './ProjectsPage.module.css'
 
 type Filter = 'all' | 'favorites' | 'shared'
 
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: 'all', label: 'Todos' },
-  { value: 'favorites', label: 'Favoritos' },
-  { value: 'shared', label: 'Compartidos' }
+const FILTERS: { value: Filter; label: MessageKey }[] = [
+  { value: 'all', label: 'projects.all' },
+  { value: 'favorites', label: 'projects.favorites' },
+  { value: 'shared', label: 'projects.shared' }
 ]
 
 function filterProjects(
@@ -54,6 +56,7 @@ export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.El
   const { projects, toggleFavorite, renameProject, moveToTrash } = useAppData()
   const { openProject, closeProject } = useOpenProjects()
   const navigate = useNavigate()
+  const t = useT()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null)
@@ -75,32 +78,37 @@ export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.El
 
   return (
     <>
-      <PageHeader title="Mis Proyectos" size="md" />
+      <PageHeader title={t('projects.title')} size="md" />
 
       <div className={styles.toolbar}>
         <SearchInput
           className={styles.search}
           value={query}
           onChange={setQuery}
-          placeholder="Buscar Proyecto"
+          placeholder={t('projects.search')}
         />
         <IconButton
-          label="Ordenar y filtrar"
+          label={t('projects.sortFilter')}
           icon={<Funnel size={22} strokeWidth={1.75} />}
           size="lg"
         />
-        <SegmentedControl label="Mostrar" options={FILTERS} value={filter} onChange={setFilter} />
+        <SegmentedControl
+          label={t('projects.show')}
+          options={FILTERS.map((option) => ({ ...option, label: t(option.label) }))}
+          value={filter}
+          onChange={setFilter}
+        />
       </div>
 
       {visible.length === 0 ? (
         <p className={styles.empty}>
           {projects.length === 0
-            ? 'Todavía no tienes proyectos. Empieza uno desde Inicio.'
+            ? t('projects.empty')
             : query.trim()
-              ? `No hay proyectos que coincidan con “${query.trim()}”.`
+              ? t('projects.noMatch', { query: query.trim() })
               : filter === 'favorites'
-                ? 'Marca un proyecto con la estrella para verlo aquí.'
-                : 'Todavía no has compartido proyectos.'}
+                ? t('projects.noFavorites')
+                : t('projects.noShared')}
         </p>
       ) : (
         <ul className={styles.grid}>
@@ -110,7 +118,7 @@ export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.El
                 type="button"
                 className={styles.open}
                 onClick={() => open(project.id)}
-                aria-label={`Abrir ${project.name}`}
+                aria-label={t('projects.open', { name: project.name })}
               >
                 <span className={styles.thumb}>
                   <Waveform peaks={thumbnailPeaks(project)} height={66} />
@@ -123,15 +131,15 @@ export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.El
                   </p>
                   <p className={styles.meta}>
                     <span>{formatDuration(project.durationSeconds)}</span>
-                    <span>{capitalize(formatTimeAgo(project.modifiedAt, now))}</span>
+                    <span>{capitalize(formatTimeAgo(project.modifiedAt, now, t), t.language)}</span>
                   </p>
                 </div>
                 <IconButton
                   variant="ghost"
                   label={
                     project.favorite
-                      ? `Quitar ${project.name} de favoritos`
-                      : `Agregar ${project.name} a favoritos`
+                      ? t('projects.unfavorite', { name: project.name })
+                      : t('projects.favorite', { name: project.name })
                   }
                   aria-pressed={project.favorite}
                   icon={
@@ -144,12 +152,12 @@ export function ProjectsPage({ now = new Date() }: { now?: Date }): React.JSX.El
                   onClick={() => toggleFavorite(project.id)}
                 />
                 <Menu
-                  label={`Más opciones de ${project.name}`}
+                  label={t('projects.more', { name: project.name })}
                   icon={<Ellipsis size={20} />}
                   items={[
-                    { label: 'Renombrar', onSelect: () => setRenaming(project) },
+                    { label: t('projects.rename'), onSelect: () => setRenaming(project) },
                     {
-                      label: 'Mover a la papelera',
+                      label: t('projects.moveToTrash'),
                       danger: true,
                       onSelect: () => void trash(project.id)
                     }

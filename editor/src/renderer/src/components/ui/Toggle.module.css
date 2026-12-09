@@ -25,7 +25,7 @@
   width: 22px;
   height: 22px;
   border-radius: var(--radius-full);
-  background: var(--color-white);
+  background: var(--color-surface);
   transition: transform var(--transition-fast);
 }
 

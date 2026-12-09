@@ -7,6 +7,7 @@ import { AppDataProvider } from './data/AppDataContext'
 import { createIpcBackend, type DataBackend } from './data/backend'
 import { EngineStatusProvider } from './data/EngineStatusContext'
 import { OpenProjectsProvider } from './data/OpenProjectsContext'
+import { PreferencesProvider } from './data/PreferencesProvider'
 import type { AppData } from './data/types'
 import { HomePage } from './pages/HomePage'
 import { ExportPage } from './pages/ExportPage'
@@ -50,7 +51,7 @@ export function AppProviders({
       <AccountProvider>
         <AppDataProvider backend={backend} initialData={initialData}>
           <OpenProjectsProvider initialProjectIds={initialOpenProjectIds}>
-            {children}
+            <PreferencesProvider>{children}</PreferencesProvider>
           </OpenProjectsProvider>
         </AppDataProvider>
       </AccountProvider>

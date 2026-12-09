@@ -43,7 +43,7 @@
 }
 
 .square:not(:disabled):hover {
-  background: var(--color-white);
+  background: var(--color-surface);
 }
 
 .orb {
@@ -62,7 +62,7 @@
 }
 
 .ink:not(:disabled):hover {
-  background: #2a2733;
+  background: var(--color-ink-hover);
 }
 
 .ghost {
@@ -70,5 +70,5 @@
 }
 
 .ghost:not(:disabled):hover {
-  background: rgba(23, 21, 31, 0.06);
+  background: color-mix(in srgb, var(--color-tint) 6%, transparent);
 }

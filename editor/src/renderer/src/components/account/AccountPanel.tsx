@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { PASSWORD_MIN_LENGTH } from '../../../../shared/account'
 import { useAccount } from '../../data/account'
 import { errorMessage } from '../../data/backend'
+import { useT } from '../../data/preferences'
 import { Button } from '../ui/Button'
 import styles from './AccountPanel.module.css'
 
@@ -15,12 +16,14 @@ type Mode = 'login' | 'register'
  */
 export function AccountPanel(): React.JSX.Element {
   const { status, account } = useAccount()
-  if (status === 'loading') return <p className={styles.intro}>Cargando…</p>
+  const t = useT()
+  if (status === 'loading') return <p className={styles.intro}>{t('common.loading')}</p>
   return account ? <Profile /> : <SignIn />
 }
 
 function SignIn(): React.JSX.Element {
   const { login, register } = useAccount()
+  const t = useT()
   const [mode, setMode] = useState<Mode>('login')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -46,18 +49,16 @@ function SignIn(): React.JSX.Element {
   return (
     <form
       className={styles.form}
-      aria-label={registering ? 'Crear cuenta' : 'Iniciar sesión'}
+      aria-label={registering ? t('account.register') : t('nav.signIn')}
       onSubmit={(event) => void handleSubmit(event)}
     >
       <p className={styles.intro}>
-        {registering
-          ? 'Crea una cuenta para subir tus audios y usarlos en cualquier proyecto.'
-          : 'Inicia sesión para ver y subir tus audios.'}
+        {registering ? t('account.registerIntro') : t('account.signInIntro')}
       </p>
 
       {registering && (
         <label className={styles.field}>
-          Nombre
+          {t('rename.name')}
           <input
             className={styles.input}
             value={name}
@@ -68,7 +69,7 @@ function SignIn(): React.JSX.Element {
         </label>
       )}
       <label className={styles.field}>
-        Correo
+        {t('account.email')}
         <input
           className={styles.input}
           type="email"
@@ -79,7 +80,7 @@ function SignIn(): React.JSX.Element {
         />
       </label>
       <label className={styles.field}>
-        Contraseña
+        {t('account.password')}
         <input
           className={styles.input}
           type="password"
@@ -93,7 +94,7 @@ function SignIn(): React.JSX.Element {
       </label>
       {registering && (
         <span id="password-hint" className={styles.hint}>
-          Al menos {PASSWORD_MIN_LENGTH} caracteres.
+          {t('account.passwordHint', { count: PASSWORD_MIN_LENGTH })}
         </span>
       )}
 
@@ -105,7 +106,7 @@ function SignIn(): React.JSX.Element {
 
       <div className={styles.actions}>
         <Button type="submit" variant="primary" disabled={busy}>
-          {registering ? 'Crear cuenta' : 'Iniciar sesión'}
+          {registering ? t('account.register') : t('nav.signIn')}
         </Button>
         <Button
           type="button"
@@ -115,7 +116,7 @@ function SignIn(): React.JSX.Element {
             setError(null)
           }}
         >
-          {registering ? 'Ya tengo cuenta' : 'Crear una cuenta'}
+          {registering ? t('account.haveAccount') : t('account.createOne')}
         </Button>
       </div>
     </form>
@@ -124,6 +125,7 @@ function SignIn(): React.JSX.Element {
 
 function Profile(): React.JSX.Element {
   const { account, rename, logout } = useAccount()
+  const t = useT()
   const [name, setName] = useState(account?.name ?? '')
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
 
@@ -132,7 +134,7 @@ function Profile(): React.JSX.Element {
     setMessage(null)
     try {
       await rename(name)
-      setMessage({ text: 'Nombre guardado.', error: false })
+      setMessage({ text: t('account.nameSaved'), error: false })
     } catch (cause) {
       setMessage({ text: errorMessage(cause), error: true })
     }
@@ -141,14 +143,14 @@ function Profile(): React.JSX.Element {
   return (
     <form
       className={styles.form}
-      aria-label="Tu cuenta"
+      aria-label={t('account.yours')}
       onSubmit={(event) => void handleRename(event)}
     >
       <p className={styles.intro}>
-        Sesión iniciada como <strong>{account?.email}</strong>.
+        {t('account.signedInAs')} <strong>{account?.email}</strong>.
       </p>
       <label className={styles.field}>
-        Nombre
+        {t('rename.name')}
         <span className={styles.nameRow}>
           <input
             className={styles.input}
@@ -157,7 +159,7 @@ function Profile(): React.JSX.Element {
             autoComplete="name"
           />
           <Button type="submit" disabled={name.trim() === account?.name}>
-            Guardar
+            {t('common.save')}
           </Button>
         </span>
       </label>
@@ -171,7 +173,7 @@ function Profile(): React.JSX.Element {
       )}
       <div className={styles.actions}>
         <Button type="button" variant="danger-outline" onClick={() => void logout()}>
-          Cerrar sesión
+          {t('account.signOut')}
         </Button>
       </div>
     </form>

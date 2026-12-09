@@ -37,6 +37,9 @@ const engine: EngineBridge = {
   undo: (id) => ipcRenderer.invoke(ENGINE_CHANNELS.undo, id),
   redo: (id) => ipcRenderer.invoke(ENGINE_CHANNELS.redo, id),
   getStatus: () => ipcRenderer.invoke(ENGINE_CHANNELS.status),
+  listDevices: () => ipcRenderer.invoke(ENGINE_CHANNELS.listDevices),
+  setOutputDevice: (name) => ipcRenderer.invoke(ENGINE_CHANNELS.setOutputDevice, name),
+  setInputDevice: (name) => ipcRenderer.invoke(ENGINE_CHANNELS.setInputDevice, name),
   openProject: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.openProject, projectId),
   saveProject: (projectId, options) =>
     ipcRenderer.invoke(ENGINE_CHANNELS.saveProject, projectId, options),

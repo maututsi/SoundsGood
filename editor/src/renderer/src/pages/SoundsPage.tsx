@@ -12,6 +12,8 @@ import { SearchInput } from '../components/ui/SearchInput'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
 import type { MenuItem } from '../components/ui/Menu'
 import { useAccount } from '../data/account'
+import { useT } from '../data/preferences'
+import type { Translate } from '../i18n'
 import {
   fromUserSound,
   useLibrary,
@@ -28,10 +30,14 @@ type Source = 'library' | 'mine'
 const SOURCES = [
   {
     value: 'library' as const,
-    label: 'Biblioteca',
+    label: 'sounds.library' as const,
     icon: <LibraryBig size={20} strokeWidth={1.75} />
   },
-  { value: 'mine' as const, label: 'Tus audios', icon: <Headphones size={20} strokeWidth={1.75} /> }
+  {
+    value: 'mine' as const,
+    label: 'sounds.mine' as const,
+    icon: <Headphones size={20} strokeWidth={1.75} />
+  }
 ]
 
 function matchesSound(sound: SoundItem, query: string): boolean {
@@ -54,6 +60,7 @@ export function SoundsPage(): React.JSX.Element {
   const [source, setSource] = useState<Source>('library')
   const [query, setQuery] = useState('')
   const preview = usePreview()
+  const t = useT()
 
   function togglePlay(sound: SoundItem): void {
     preview.toggle(sound.key, async () =>
@@ -68,22 +75,24 @@ export function SoundsPage(): React.JSX.Element {
 
   return (
     <>
-      <PageHeader
-        title="Sonidos"
-        subtitle="Tus audios y una biblioteca libre de derechos para usar"
-      />
+      <PageHeader title={t('sounds.title')} subtitle={t('sounds.subtitle')} />
 
       <Card className={styles.card}>
-        {source === 'library' && <h2 className={styles.heading}>Explorar audios</h2>}
+        {source === 'library' && <h2 className={styles.heading}>{t('sounds.explore')}</h2>}
 
         <div className={styles.toolbar}>
           <SearchInput
             className={styles.search}
             value={query}
             onChange={setQuery}
-            placeholder="Buscar audio"
+            placeholder={t('sounds.search')}
           />
-          <SegmentedControl label="Origen" options={SOURCES} value={source} onChange={setSource} />
+          <SegmentedControl
+            label={t('sounds.source')}
+            options={SOURCES.map((option) => ({ ...option, label: t(option.label) }))}
+            value={source}
+            onChange={setSource}
+          />
         </div>
 
         {preview.error && <Status error>{preview.error}</Status>}
@@ -104,9 +113,9 @@ interface ShelfProps {
 }
 
 /** El menú "…" de un sonido de la Biblioteca: crédito y página en Freesound. */
-function libraryMenu(sound: SoundItem): MenuItem[] {
+function libraryMenu(sound: SoundItem, t: Translate): MenuItem[] {
   return sound.sourceUrl
-    ? [{ label: 'Ver en Freesound', onSelect: () => window.open(sound.sourceUrl, '_blank') }]
+    ? [{ label: t('sounds.freesound'), onSelect: () => window.open(sound.sourceUrl, '_blank') }]
     : []
 }
 
@@ -119,19 +128,21 @@ function Library({
   shelfProps: ShelfProps
 }): React.JSX.Element {
   const library = useLibrary()
+  const t = useT()
+  const menuItems = (sound: SoundItem): MenuItem[] => libraryMenu(sound, t)
   const search = useLibrarySearch(query)
   const text = query.trim()
 
   if (text) {
     if (search.error) return <Status error>{search.error}</Status>
-    if (search.pending || !search.data) return <Status>Buscando en la biblioteca…</Status>
+    if (search.pending || !search.data) return <Status>{t('sounds.searching')}</Status>
     return (
       <SoundShelf
         key={text}
-        title="Resultados"
+        title={t('sounds.results')}
         sounds={search.data}
-        emptyText={`Ningún audio coincide con “${text}”.`}
-        menuItems={libraryMenu}
+        emptyText={t('sounds.noMatch', { query: text })}
+        menuItems={menuItems}
         {...shelfProps}
       />
     )
@@ -141,10 +152,10 @@ function Library({
     return (
       <div className={styles.problem}>
         <Status error>{library.error}</Status>
-        <Button onClick={library.reload}>Reintentar</Button>
+        <Button onClick={library.reload}>{t('common.retry')}</Button>
       </div>
     )
-  if (!library.data) return <Status>Cargando la biblioteca…</Status>
+  if (!library.data) return <Status>{t('sounds.loadingLibrary')}</Status>
   return (
     <>
       {library.data.map((category) => (
@@ -152,11 +163,11 @@ function Library({
           key={category.id}
           title={category.title}
           sounds={category.sounds}
-          menuItems={libraryMenu}
+          menuItems={menuItems}
           {...shelfProps}
         />
       ))}
-      <p className={styles.credit}>Sonidos de Freesound.org con licencia CC0 o CC BY.</p>
+      <p className={styles.credit}>{t('sounds.credit')}</p>
     </>
   )
 }
@@ -173,27 +184,28 @@ function MySoundsSection({
   const mine = useMySounds(account?.id ?? null)
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState<SoundItem | null>(null)
+  const t = useT()
 
-  if (status === 'loading') return <Status>Cargando…</Status>
+  if (status === 'loading') return <Status>{t('common.loading')}</Status>
   if (!account)
     return (
       <div className={styles.problem}>
-        <p className={styles.status}>Inicia sesión para ver y subir tus audios.</p>
+        <p className={styles.status}>{t('account.signInIntro')}</p>
         <Button variant="primary" onClick={() => navigate(ACCOUNT_SECTION_PATH)}>
-          Iniciar sesión
+          {t('nav.signIn')}
         </Button>
       </div>
     )
 
   const searching = query.trim().length > 0
-  const noResults = searching ? `Ningún audio coincide con “${query.trim()}”.` : undefined
+  const noResults = searching ? t('sounds.noMatch', { query: query.trim() }) : undefined
   const sounds = (mine.data ?? []).map(fromUserSound).filter((sound) => matchesSound(sound, query))
 
   const menu = (sound: SoundItem): MenuItem[] => [
     sound.published
-      ? { label: 'Dejar de publicar', onSelect: () => void mine.setPublished(sound.id, false) }
-      : { label: 'Publicar', onSelect: () => void mine.setPublished(sound.id, true) },
-    { label: 'Eliminar', danger: true, onSelect: () => setDeleting(sound) }
+      ? { label: t('sounds.unpublish'), onSelect: () => void mine.setPublished(sound.id, false) }
+      : { label: t('sounds.publish'), onSelect: () => void mine.setPublished(sound.id, true) },
+    { label: t('sounds.delete'), danger: true, onSelect: () => setDeleting(sound) }
   ]
 
   return (
@@ -201,21 +213,21 @@ function MySoundsSection({
       {mine.error ? (
         <div className={styles.problem}>
           <Status error>{mine.error}</Status>
-          <Button onClick={mine.reload}>Reintentar</Button>
+          <Button onClick={mine.reload}>{t('common.retry')}</Button>
         </div>
       ) : !mine.data ? (
-        <Status>Cargando tus audios…</Status>
+        <Status>{t('sounds.loadingMine')}</Status>
       ) : (
         <>
           <SoundShelf
-            title="Tus audios sin publicar"
+            title={t('sounds.unpublished')}
             sounds={sounds.filter((sound) => !sound.published)}
             emptyText={noResults}
             menuItems={menu}
             {...shelfProps}
           />
           <SoundShelf
-            title="Tus audios publicados"
+            title={t('sounds.published')}
             sounds={sounds.filter((sound) => sound.published)}
             emptyText={noResults}
             menuItems={menu}
@@ -228,9 +240,9 @@ function MySoundsSection({
 
       <div className={styles.upload}>
         <DropZone
-          text={mine.uploading ? 'Subiendo…' : 'Arrastra un audio para subirlo'}
+          text={mine.uploading ? t('sounds.uploading') : t('sounds.dropToUpload')}
           size="lg"
-          label="Subir audios"
+          label={t('sounds.upload')}
           onFiles={(files) =>
             void mine.upload(files.map((file) => window.engine.pathForFile(file)))
           }
@@ -240,16 +252,20 @@ function MySoundsSection({
               disabled={mine.uploading}
               onClick={() => void mine.chooseAndUpload()}
             >
-              Elegir archivo
+              {t('sounds.chooseFile')}
             </Button>
           }
         />
       </div>
 
-      <Modal open={deleting !== null} onClose={() => setDeleting(null)} title="Eliminar audio">
-        <p>¿Eliminar “{deleting?.title}” de tu cuenta? No se puede deshacer.</p>
+      <Modal
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        title={t('sounds.deleteTitle')}
+      >
+        <p>{t('sounds.deleteText', { title: deleting?.title ?? '' })}</p>
         <div className={styles.dialogActions}>
-          <Button onClick={() => setDeleting(null)}>Cancelar</Button>
+          <Button onClick={() => setDeleting(null)}>{t('common.cancel')}</Button>
           <Button
             variant="danger-outline"
             onClick={() => {
@@ -257,7 +273,7 @@ function MySoundsSection({
               setDeleting(null)
             }}
           >
-            Eliminar
+            {t('sounds.delete')}
           </Button>
         </div>
       </Modal>

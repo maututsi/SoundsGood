@@ -10,6 +10,7 @@ import {
   useMySounds,
   type SoundItem
 } from '../../data/sounds'
+import { useT } from '../../data/preferences'
 import { usePreview, type Preview } from '../../engine/usePreview'
 import { formatDuration } from '../../lib/format'
 import { Button } from '../ui/Button'
@@ -57,6 +58,7 @@ function Chooser({ onClose, onUse, onBrowse }: ChooseSoundsDialogProps): React.J
   const [downloading, setDownloading] = useState(false)
   const [useError, setUseError] = useState<string | null>(null)
   const preview = usePreview()
+  const t = useT()
 
   function toggleSelected(sound: SoundItem): void {
     setSelected((current) =>
@@ -87,21 +89,21 @@ function Chooser({ onClose, onUse, onBrowse }: ChooseSoundsDialogProps): React.J
   }
 
   return (
-    <Modal open onClose={onClose} title="Elegir sonidos" size="lg">
+    <Modal open onClose={onClose} title={t('choose.title')} size="lg">
       <div className={styles.toolbar}>
         <SearchInput
           className={styles.search}
           value={query}
           onChange={setQuery}
-          placeholder="Buscar audio"
+          placeholder={t('sounds.search')}
         />
         <SegmentedControl
-          label="Origen de los sonidos"
+          label={t('choose.source')}
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'library', label: 'Biblioteca', icon: <LibraryBig size={18} /> },
-            { value: 'mine', label: 'Tus audios', icon: <Headphones size={18} /> }
+            { value: 'library', label: t('sounds.library'), icon: <LibraryBig size={18} /> },
+            { value: 'mine', label: t('sounds.mine'), icon: <Headphones size={18} /> }
           ]}
         />
       </div>
@@ -132,7 +134,7 @@ function Chooser({ onClose, onUse, onBrowse }: ChooseSoundsDialogProps): React.J
             onBrowse()
           }}
         >
-          Abrir desde tu computadora…
+          {t('choose.browse')}
         </Button>
         <Button
           variant="gradient"
@@ -141,10 +143,10 @@ function Chooser({ onClose, onUse, onBrowse }: ChooseSoundsDialogProps): React.J
           onClick={() => void use()}
         >
           {downloading
-            ? 'Bajando sonidos…'
+            ? t('choose.downloading')
             : selected.length > 1
-              ? `Usar (${selected.length})`
-              : 'Usar'}
+              ? t('choose.useCount', { count: selected.length })
+              : t('record.use')}
         </Button>
       </div>
     </Modal>
@@ -169,23 +171,23 @@ function LibraryTab({ query, shelf }: { query: string; shelf: ShelfState }): Rea
   const library = useLibrary()
   const search = useLibrarySearch(query)
   const text = query.trim()
+  const t = useT()
 
   if (text) {
     if (search.error) return <Message error>{search.error}</Message>
-    if (search.pending || !search.data) return <Message>Buscando en la biblioteca…</Message>
-    if (search.data.length === 0)
-      return <Message>{`No hay sonidos que coincidan con “${text}”.`}</Message>
-    return <PickerShelf key={text} title="Resultados" sounds={search.data} {...shelf} />
+    if (search.pending || !search.data) return <Message>{t('sounds.searching')}</Message>
+    if (search.data.length === 0) return <Message>{t('choose.noMatch', { query: text })}</Message>
+    return <PickerShelf key={text} title={t('sounds.results')} sounds={search.data} {...shelf} />
   }
 
   if (library.error)
     return (
       <>
         <Message error>{library.error}</Message>
-        <Button onClick={library.reload}>Reintentar</Button>
+        <Button onClick={library.reload}>{t('common.retry')}</Button>
       </>
     )
-  if (!library.data) return <Message>Cargando sonidos…</Message>
+  if (!library.data) return <Message>{t('choose.loading')}</Message>
   return (
     <>
       {library.data.map((category) => (
@@ -198,22 +200,23 @@ function LibraryTab({ query, shelf }: { query: string; shelf: ShelfState }): Rea
 function MineTab({ query, shelf }: { query: string; shelf: ShelfState }): React.JSX.Element {
   const { account, status } = useAccount()
   const mine = useMySounds(account?.id ?? null)
+  const t = useT()
 
-  if (status === 'loading') return <Message>Cargando…</Message>
-  if (!account) return <Message>Inicia sesión en Mi cuenta para usar tus audios.</Message>
+  if (status === 'loading') return <Message>{t('common.loading')}</Message>
+  if (!account) return <Message>{t('choose.signIn')}</Message>
   if (mine.error) return <Message error>{mine.error}</Message>
-  if (!mine.data) return <Message>Cargando tus audios…</Message>
+  if (!mine.data) return <Message>{t('sounds.loadingMine')}</Message>
 
   const sounds = mine.data.map(fromUserSound).filter((sound) => matches(sound, query))
   return (
     <>
       <PickerShelf
-        title="Tus audios sin publicar"
+        title={t('sounds.unpublished')}
         sounds={sounds.filter((sound) => !sound.published)}
         {...shelf}
       />
       <PickerShelf
-        title="Tus audios publicados"
+        title={t('sounds.published')}
         sounds={sounds.filter((sound) => sound.published)}
         {...shelf}
       />
@@ -235,6 +238,7 @@ function PickerShelf({
   preview
 }: PickerShelfProps): React.JSX.Element {
   const [page, setPage] = useState(0)
+  const t = useT()
   const pages = Math.max(1, Math.ceil(sounds.length / PAGE_SIZE))
   const current = Math.min(page, pages - 1)
   const items = sounds.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE)
@@ -246,7 +250,7 @@ function PickerShelf({
         {title}
       </h3>
       {sounds.length === 0 ? (
-        <p className={styles.empty}>Nada por aquí…</p>
+        <p className={styles.empty}>{t('sounds.nothingHere')}</p>
       ) : (
         <div className={styles.shelfBody}>
           <ul className={styles.grid}>
@@ -257,7 +261,11 @@ function PickerShelf({
                   <IconButton
                     variant="ink"
                     size="lg"
-                    label={playing ? `Pausar ${sound.title}` : `Escuchar ${sound.title}`}
+                    label={
+                      playing
+                        ? t('sounds.pause', { title: sound.title })
+                        : t('sounds.listen', { title: sound.title })
+                    }
                     aria-pressed={playing}
                     icon={
                       playing ? (
@@ -282,7 +290,7 @@ function PickerShelf({
                   <input
                     type="checkbox"
                     className={styles.check}
-                    aria-label={`Elegir ${sound.title}`}
+                    aria-label={t('choose.pick', { title: sound.title })}
                     checked={selected.some((item) => item.key === sound.key)}
                     onChange={() => onToggleSelected(sound)}
                   />
@@ -294,7 +302,7 @@ function PickerShelf({
             <IconButton
               variant="orb"
               size="lg"
-              label={`Ver más de ${title}`}
+              label={t('sounds.seeMore', { title })}
               icon={<ChevronRight size={24} />}
               onClick={() => setPage((current + 1) % pages)}
             />

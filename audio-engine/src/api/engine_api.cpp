@@ -61,6 +61,24 @@ namespace soundsgood::api
         impl_->stop_output();
     }
 
+    devices_state engine::list_devices() const
+    {
+        auto found = audio::list_devices();
+        return {std::move(found.outputs),       std::move(found.inputs),  std::move(found.default_output),
+                std::move(found.default_input), impl_->output_device(), impl_->input_device()};
+    }
+
+    output_state engine::set_output_device(const std::string& name)
+    {
+        const auto info = impl_->set_output_device(name);
+        return {info.device_name, info.virtual_device};
+    }
+
+    void engine::set_input_device(const std::string& name)
+    {
+        impl_->set_input_device(name);
+    }
+
     project_state engine::open_project(const std::string& project_id, const std::string& folder)
     {
         impl_->open_project(project_id, folder);

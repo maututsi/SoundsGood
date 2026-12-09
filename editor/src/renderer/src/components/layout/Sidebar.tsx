@@ -2,21 +2,23 @@ import { Folder, House, Music, Trash2, UserRound, type LucideIcon } from 'lucide
 import { NavLink } from 'react-router'
 
 import { useAccount } from '../../data/account'
+import { useT } from '../../data/preferences'
+import type { MessageKey } from '../../i18n'
 import { initials } from '../../lib/format'
 import { ACCOUNT_SECTION_PATH } from '../../lib/routes'
 import styles from './Sidebar.module.css'
 
 interface NavItem {
   to: string
-  label: string
+  label: MessageKey
   icon: LucideIcon
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Inicio', icon: House },
-  { to: '/proyectos', label: 'Proyectos', icon: Folder },
-  { to: '/sonidos', label: 'Sonidos', icon: Music },
-  { to: '/papelera', label: 'Papelera', icon: Trash2 }
+  { to: '/', label: 'nav.home', icon: House },
+  { to: '/proyectos', label: 'nav.projects', icon: Folder },
+  { to: '/sonidos', label: 'nav.sounds', icon: Music },
+  { to: '/papelera', label: 'nav.trash', icon: Trash2 }
 ]
 
 function linkClass({ isActive }: { isActive: boolean }): string {
@@ -25,21 +27,22 @@ function linkClass({ isActive }: { isActive: boolean }): string {
 
 export function Sidebar(): React.JSX.Element {
   const { account, status } = useAccount()
+  const t = useT()
   // Sin sesión, el enlace invita a iniciarla (se hace en Mi cuenta).
-  const name = account?.name ?? (status === 'loading' ? 'Cuenta' : 'Iniciar sesión')
+  const name = account?.name ?? (status === 'loading' ? t('nav.account') : t('nav.signIn'))
 
   return (
     <aside className={['iridescent', styles.sidebar].join(' ')}>
-      <nav aria-label="Menú principal">
+      <nav aria-label={t('nav.label')}>
         <p className={styles.heading} aria-hidden="true">
-          Menú
+          {t('nav.menu')}
         </p>
         <ul className={styles.list}>
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
             <li key={to}>
               <NavLink to={to} end={to === '/'} className={linkClass}>
                 <Icon size={24} strokeWidth={1.75} aria-hidden="true" />
-                {label}
+                {t(label)}
               </NavLink>
             </li>
           ))}
@@ -57,7 +60,7 @@ export function Sidebar(): React.JSX.Element {
         </span>
         <span className={styles.userText}>
           <span className={styles.userName}>{name}</span>
-          <span className={styles.userHint}>Cuenta y configuración</span>
+          <span className={styles.userHint}>{t('settings.title')}</span>
         </span>
       </NavLink>
     </aside>

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { RecordingState, Take } from '../../../../shared/engine'
 import { errorMessage } from '../../data/backend'
+import { useT } from '../../data/preferences'
+import type { MessageKey } from '../../i18n'
 import { usePreview } from '../../engine/usePreview'
 import { formatDuration } from '../../lib/format'
 import { Button } from '../ui/Button'
@@ -33,13 +35,13 @@ export function RecordDialog({
 
 export type RecordPhase = 'ready' | 'starting' | 'recording' | 'stopping' | 'review' | 'saving'
 
-const TEXTS: Record<RecordPhase, { title: string; description: string }> = {
-  ready: { title: 'Grabar audio', description: 'Presiona cuando quieras comenzar a grabar' },
-  starting: { title: 'Grabar audio', description: 'Abriendo el micrófono…' },
-  recording: { title: 'Grabando audio', description: 'Presiona para detener la grabación' },
-  stopping: { title: 'Grabando audio', description: 'Guardando la grabación…' },
-  review: { title: '¿Suena bien?', description: 'Escucha la grabación' },
-  saving: { title: '¿Suena bien?', description: 'Agregando la grabación al proyecto…' }
+const TEXTS: Record<RecordPhase, { title: MessageKey; description: MessageKey }> = {
+  ready: { title: 'record.title', description: 'record.ready' },
+  starting: { title: 'record.title', description: 'record.starting' },
+  recording: { title: 'record.recordingTitle', description: 'record.recording' },
+  stopping: { title: 'record.recordingTitle', description: 'record.stopping' },
+  review: { title: 'record.reviewTitle', description: 'record.review' },
+  saving: { title: 'record.reviewTitle', description: 'record.saving' }
 }
 
 function RecordFlow({ onClose, onUse }: Omit<RecordDialogProps, 'open'>): React.JSX.Element {
@@ -48,6 +50,7 @@ function RecordFlow({ onClose, onUse }: Omit<RecordDialogProps, 'open'>): React.
   const [recording, setRecording] = useState<RecordingState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const preview = usePreview()
+  const t = useT()
   const orbRef = useRef<HTMLButtonElement>(null)
   const playRef = useRef<HTMLButtonElement>(null)
 
@@ -152,8 +155,8 @@ function RecordFlow({ onClose, onUse }: Omit<RecordDialogProps, 'open'>): React.
     <Modal
       open
       onClose={close}
-      title={texts.title}
-      description={texts.description}
+      title={t(texts.title)}
+      description={t(texts.description)}
       centered
       closeOnOutsideClick={phase === 'ready'}
       initialFocusRef={orbRef}
@@ -166,7 +169,7 @@ function RecordFlow({ onClose, onUse }: Omit<RecordDialogProps, 'open'>): React.
               ref={orbRef}
               type="button"
               className={styles.orb}
-              aria-label={recordingNow ? 'Detener la grabación' : 'Comenzar a grabar'}
+              aria-label={recordingNow ? t('record.stop') : t('record.start')}
               disabled={busy}
               onClick={() => void (recordingNow ? stop() : start())}
             >
@@ -227,6 +230,7 @@ function Review({
     state && state.length > 0 ? state.length / state.sampleRate : take.length / take.sampleRate
   const position = state ? state.position / state.sampleRate : 0
   const playing = preview.isPlaying(take.id)
+  const t = useT()
 
   return (
     <div className={styles.review}>
@@ -234,7 +238,7 @@ function Review({
         ref={playRef}
         variant="orb"
         size="lg"
-        label={playing ? 'Pausar' : 'Reproducir'}
+        label={playing ? t('transport.pause') : t('transport.play')}
         icon={
           playing ? (
             <Pause size={20} fill="currentColor" strokeWidth={0} />
@@ -248,7 +252,7 @@ function Review({
       <input
         className={styles.slider}
         type="range"
-        aria-label="Posición de la grabación"
+        aria-label={t('record.position')}
         min={0}
         max={duration}
         step={0.01}
@@ -266,12 +270,12 @@ function Review({
       </p>
 
       <Button variant="gradient" size="lg" className={styles.use} disabled={saving} onClick={onUse}>
-        Usar
+        {t('record.use')}
       </Button>
       <p className={styles.discard}>
-        Si no, puedes{' '}
+        {t('record.otherwise')}{' '}
         <Button variant="link" disabled={saving} onClick={onDiscard}>
-          descartar y regrabar
+          {t('record.discard')}
         </Button>
       </p>
     </div>

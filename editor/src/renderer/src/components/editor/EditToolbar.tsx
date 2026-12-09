@@ -2,9 +2,11 @@ import { Gauge, Scissors, Volume2, WandSparkles } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 
 import type { EngineClip, EngineCommand } from '../../../../shared/engine'
+import { useT } from '../../data/preferences'
 import { Card } from '../ui/Card'
+import { Tooltip } from '../ui/Tooltip'
 import { ClipToolPanel } from './ClipTools'
-import { CLIP_TOOL_TITLES, type ClipTool } from './clip-tools'
+import { CLIP_TOOL_TIPS, CLIP_TOOL_TITLES, type ClipTool } from './clip-tools'
 import styles from './EditToolbar.module.css'
 
 const ICON = { size: 24, strokeWidth: 1.5 } as const
@@ -65,6 +67,7 @@ export function EditToolbar({
   onOpenChange,
   execute
 }: EditToolbarProps): React.JSX.Element {
+  const t = useT()
   const buttons = useRef<Partial<Record<ClipTool, HTMLButtonElement | null>>>({})
   const active = clip ? open : null
   // Distancia del botón activo al borde de la barra: el panel se abre debajo de él.
@@ -83,37 +86,46 @@ export function EditToolbar({
           padding="none"
           className={styles.bar}
           role="toolbar"
-          aria-label="Herramientas"
+          aria-label={t('tools.label')}
         >
-          <button type="button" className={styles.tool} disabled={!canCut || busy} onClick={onCut}>
-            <Scissors {...ICON} aria-hidden="true" />
-            <span>Cortar</span>
-          </button>
-          {TOOLS.map(({ tool, icon }) => (
+          <Tooltip text={t('tips.cut')}>
             <button
-              key={tool}
-              ref={(element) => {
-                buttons.current[tool] = element
-              }}
               type="button"
-              className={[styles.tool, active === tool && styles.active].filter(Boolean).join(' ')}
-              disabled={!clip}
-              aria-expanded={active === tool}
-              aria-controls={active === tool ? `herramienta-${tool}` : undefined}
-              title={clip ? undefined : 'Selecciona un clip'}
-              onClick={(event) => {
-                setOffset(event.currentTarget.offsetLeft)
-                onOpenChange(active === tool ? null : tool)
-              }}
+              className={styles.tool}
+              disabled={!canCut || busy}
+              onClick={onCut}
             >
-              <span aria-hidden="true">{icon}</span>
-              <span>{CLIP_TOOL_TITLES[tool]}</span>
+              <Scissors {...ICON} aria-hidden="true" />
+              <span>{t('tools.cut')}</span>
             </button>
+          </Tooltip>
+          {TOOLS.map(({ tool, icon }) => (
+            <Tooltip key={tool} text={clip ? t(CLIP_TOOL_TIPS[tool]) : t('tips.needsClip')}>
+              <button
+                ref={(element) => {
+                  buttons.current[tool] = element
+                }}
+                type="button"
+                className={[styles.tool, active === tool && styles.active]
+                  .filter(Boolean)
+                  .join(' ')}
+                disabled={!clip}
+                aria-expanded={active === tool}
+                aria-controls={active === tool ? `herramienta-${tool}` : undefined}
+                onClick={(event) => {
+                  setOffset(event.currentTarget.offsetLeft)
+                  onOpenChange(active === tool ? null : tool)
+                }}
+              >
+                <span aria-hidden="true">{icon}</span>
+                <span>{t(CLIP_TOOL_TITLES[tool])}</span>
+              </button>
+            </Tooltip>
           ))}
         </Card>
         {processing && (
           <span role="status" className={styles.status}>
-            Procesando clip…
+            {t('tools.processing')}
           </span>
         )}
       </div>

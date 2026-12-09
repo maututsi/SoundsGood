@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent, type RefObject } from 'react'
 
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
+import { useT } from '../../data/preferences'
 import styles from './RenameDialog.module.css'
 
 export interface RenameDialogProps {
@@ -19,9 +20,10 @@ export function RenameDialog({
   onRename
 }: RenameDialogProps): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
+  const t = useT()
 
   return (
-    <Modal open={open} onClose={onClose} title="Renombrar proyecto" initialFocusRef={inputRef}>
+    <Modal open={open} onClose={onClose} title={t('rename.title')} initialFocusRef={inputRef}>
       {/* El formulario se monta de nuevo en cada apertura con el nombre actual. */}
       {open && (
         <RenameForm
@@ -44,6 +46,7 @@ function RenameForm({
   inputRef: RefObject<HTMLInputElement | null>
 }): React.JSX.Element {
   const [name, setName] = useState(currentName)
+  const t = useT()
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -66,7 +69,7 @@ function RenameForm({
   return (
     <form className={styles.form} onSubmit={handleSubmit}>
       <label className={styles.label}>
-        Nombre
+        {t('rename.name')}
         <input
           ref={inputRef}
           className={styles.input}
@@ -87,9 +90,9 @@ function RenameForm({
         </p>
       )}
       <div className={styles.actions}>
-        <Button onClick={onClose}>Cancelar</Button>
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
         <Button type="submit" variant="gradient" disabled={saving || name.trim() === ''}>
-          Guardar
+          {t('common.save')}
         </Button>
       </div>
     </form>

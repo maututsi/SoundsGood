@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 
+import { matchShortcut } from '../../lib/shortcuts'
 import styles from './Modal.module.css'
 
 export interface ModalProps {
@@ -52,7 +53,7 @@ export function Modal({
     firstFocus?.focus()
 
     function handleKeyDown(event: KeyboardEvent): void {
-      if (event.key === 'Escape') onCloseRef.current()
+      if (matchShortcut(event) === 'close') onCloseRef.current()
     }
     document.addEventListener('keydown', handleKeyDown)
 

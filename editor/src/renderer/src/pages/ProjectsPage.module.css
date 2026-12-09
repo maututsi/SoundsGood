@@ -21,7 +21,7 @@
 
 .card {
   border-radius: var(--radius-md);
-  background: var(--color-white);
+  background: var(--color-surface);
   box-shadow: var(--shadow-soft);
 }
 
@@ -40,7 +40,7 @@
   align-items: center;
   height: 82px;
   padding: 0 4px;
-  background: linear-gradient(90deg, #efe9f0, #ebe8f2);
+  background: var(--gradient-thumb);
   transition: background var(--transition-fast);
 }
 

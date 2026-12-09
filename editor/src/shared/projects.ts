@@ -31,13 +31,21 @@ export const TRASH_RETENTION_DAYS = 30
 
 export type Appearance = 'light' | 'dark' | 'auto'
 
+/** Idiomas de la interfaz (D6: español e inglés). */
+export const LANGUAGES = ['es-MX', 'en'] as const
+export type Language = (typeof LANGUAGES)[number]
+
 export interface Settings {
-  language: 'es-MX'
+  language: Language
   appearance: Appearance
   /** Ruta absoluta de la carpeta donde se guardan los proyectos. */
   saveFolder: string
   autosave: boolean
   tooltips: boolean
+  /** Salida de audio elegida ('' = la predeterminada de Windows). */
+  outputDevice: string
+  /** Micrófono elegido ('' = el predeterminado de Windows). */
+  inputDevice: string
 }
 
 export interface SettingsState {

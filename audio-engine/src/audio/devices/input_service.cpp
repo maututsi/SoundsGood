@@ -42,14 +42,17 @@ namespace soundsgood::audio
         stop();
     }
 
-    input_info input_service::start(recorder& target, bool simulated)
+    input_info input_service::start(recorder& target, bool simulated, const std::string& device_name)
     {
         stop();
         if (simulated)
             return start_simulated(target);
 
         manager_ = std::make_unique<juce::AudioDeviceManager>();
-        const juce::String error = manager_->initialise(2, 0, nullptr, true);
+        juce::AudioDeviceManager::AudioDeviceSetup preferred;
+        preferred.inputDeviceName = juce::String(device_name);
+        const juce::String error =
+            manager_->initialise(2, 0, nullptr, true, {}, device_name.empty() ? nullptr : &preferred);
         juce::AudioIODevice* device = manager_->getCurrentAudioDevice();
         const int channels = device != nullptr ? device->getActiveInputChannels().countNumberOfSetBits() : 0;
         if (error.isNotEmpty() || device == nullptr || channels == 0)

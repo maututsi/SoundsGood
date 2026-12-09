@@ -1,5 +1,7 @@
 // Formatos de texto que usa la interfaz (duraciones, fechas relativas, fechas largas).
 
+import { createTranslate, type Language, type Translate } from '../i18n'
+
 const MINUTE = 60
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -14,30 +16,29 @@ export function formatDuration(totalSeconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
 }
 
-function plural(n: number, singular: string, pluralForm: string): string {
-  return `${n} ${n === 1 ? singular : pluralForm}`
-}
+const SPANISH = createTranslate('es-MX')
 
-/** "hace un momento", "hace 2 horas", "hace 1 semana", "hace 3 meses"… */
-export function formatTimeAgo(date: Date, now: Date = new Date()): string {
+/** "hace un momento", "hace 2 horas", "hace 1 semana"… (en inglés, "2 hours ago"). */
+export function formatTimeAgo(date: Date, now: Date = new Date(), t: Translate = SPANISH): string {
   const elapsed = Math.max(0, (now.getTime() - date.getTime()) / 1000)
 
-  if (elapsed < MINUTE) return 'hace un momento'
-  if (elapsed < HOUR) return `hace ${plural(Math.floor(elapsed / MINUTE), 'minuto', 'minutos')}`
-  if (elapsed < DAY) return `hace ${plural(Math.floor(elapsed / HOUR), 'hora', 'horas')}`
-  if (elapsed < 7 * DAY) return `hace ${plural(Math.floor(elapsed / DAY), 'día', 'días')}`
-  if (elapsed < 30 * DAY)
-    return `hace ${plural(Math.floor(elapsed / (7 * DAY)), 'semana', 'semanas')}`
-  if (elapsed < 365 * DAY) return `hace ${plural(Math.floor(elapsed / (30 * DAY)), 'mes', 'meses')}`
-  return `hace ${plural(Math.floor(elapsed / (365 * DAY)), 'año', 'años')}`
+  if (elapsed < MINUTE) return t('time.justNow')
+  if (elapsed < HOUR) return t('time.minutesAgo', { count: Math.floor(elapsed / MINUTE) })
+  if (elapsed < DAY) return t('time.hoursAgo', { count: Math.floor(elapsed / HOUR) })
+  if (elapsed < 7 * DAY) return t('time.daysAgo', { count: Math.floor(elapsed / DAY) })
+  if (elapsed < 30 * DAY) return t('time.weeksAgo', { count: Math.floor(elapsed / (7 * DAY)) })
+  if (elapsed < 365 * DAY) return t('time.monthsAgo', { count: Math.floor(elapsed / (30 * DAY)) })
+  return t('time.yearsAgo', { count: Math.floor(elapsed / (365 * DAY)) })
 }
 
-export function capitalize(text: string): string {
-  return text.charAt(0).toLocaleUpperCase('es-MX') + text.slice(1)
+export function capitalize(text: string, language: Language = 'es-MX'): string {
+  return text.charAt(0).toLocaleUpperCase(language) + text.slice(1)
 }
 
-/** "Lunes, 9 de septiembre" */
-export function formatLongDate(date: Date): string {
+/** "Lunes, 9 de septiembre" (en inglés, "Wednesday, September 9"). */
+export function formatLongDate(date: Date, language: Language = 'es-MX'): string {
+  if (language !== 'es-MX')
+    return date.toLocaleDateString(language, { weekday: 'long', month: 'long', day: 'numeric' })
   const weekday = date.toLocaleDateString('es-MX', { weekday: 'long' })
   const dayMonth = date.toLocaleDateString('es-MX', { day: 'numeric', month: 'long' })
   return capitalize(`${weekday}, ${dayMonth}`)
@@ -48,11 +49,15 @@ function startOfDay(date: Date): number {
 }
 
 /** Para la papelera: "Hoy", "Ayer" o "10 de noviembre". */
-export function formatDeletedDate(date: Date, now: Date = new Date()): string {
+export function formatDeletedDate(
+  date: Date,
+  now: Date = new Date(),
+  t: Translate = SPANISH
+): string {
   const days = Math.round((startOfDay(now) - startOfDay(date)) / (DAY * 1000))
-  if (days <= 0) return 'Hoy'
-  if (days === 1) return 'Ayer'
-  return date.toLocaleDateString('es-MX', { day: 'numeric', month: 'long' })
+  if (days <= 0) return t('time.today')
+  if (days === 1) return t('time.yesterday')
+  return date.toLocaleDateString(t.language, { day: 'numeric', month: 'long' })
 }
 
 /** "Jason Duval" → "JD" (para el avatar). */

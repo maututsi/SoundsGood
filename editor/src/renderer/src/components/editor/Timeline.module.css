@@ -73,7 +73,7 @@
   padding: 2px 6px 6px;
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.55);
+  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
 }
 
 .clipName {

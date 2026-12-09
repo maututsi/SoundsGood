@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 import styles from './Button.module.css'
+import { Tooltip } from './Tooltip'
 
 export type ButtonVariant =
   | 'primary' // fondo negro (pestaña o filtro activo)
@@ -14,6 +15,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
   size?: 'sm' | 'md' | 'lg'
   icon?: ReactNode
+  /** Consejo al pasar el cursor (si están activados en Configuración). */
+  tip?: string
 }
 
 export function Button({
@@ -23,11 +26,12 @@ export function Button({
   className,
   children,
   type = 'button',
+  tip,
   ...rest
 }: ButtonProps): React.JSX.Element {
   const classes = [styles.button, styles[variant], styles[size], className].filter(Boolean)
 
-  return (
+  const button = (
     <button type={type} className={classes.join(' ')} {...rest}>
       {icon && (
         <span className={styles.icon} aria-hidden="true">
@@ -37,4 +41,5 @@ export function Button({
       {children}
     </button>
   )
+  return tip === undefined ? button : <Tooltip text={tip}>{button}</Tooltip>
 }

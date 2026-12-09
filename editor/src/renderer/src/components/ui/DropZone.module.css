@@ -4,7 +4,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-5);
-  border: 1.5px dashed rgba(23, 21, 31, 0.45);
+  border: 1.5px dashed color-mix(in srgb, var(--color-tint) 45%, transparent);
   border-radius: var(--radius-md);
 }
 

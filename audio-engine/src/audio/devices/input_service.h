@@ -41,8 +41,12 @@ namespace soundsgood::audio
         input_service(const input_service&) = delete;
         input_service& operator=(const input_service&) = delete;
 
-        /** Hilo principal. Lanza engine_error si no hay micrófono. */
-        input_info start(recorder& target, bool simulated);
+        /**
+         * Hilo principal. `device_name`: el micrófono que se quiere (vacío = el
+         * predeterminado de Windows; si no se puede abrir, se usa el predeterminado).
+         * Lanza engine_error si no hay micrófono.
+         */
+        input_info start(recorder& target, bool simulated, const std::string& device_name = {});
         void stop();
         bool running() const { return manager_ != nullptr || simulated_running_.load(); }
 

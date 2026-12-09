@@ -28,6 +28,18 @@ export interface EngineOutput {
   virtualDevice: boolean
 }
 
+/** Salidas y micrófonos de la computadora (Configuración → Audio y micrófono). */
+export interface AudioDevices {
+  outputs: string[]
+  inputs: string[]
+  /** El que usa Windows por defecto ('' si no hay). */
+  defaultOutput: string
+  defaultInput: string
+  /** Los elegidos ('' = el predeterminado de Windows). */
+  output: string
+  input: string
+}
+
 export interface EngineSource {
   id: string
   fileName: string
@@ -151,6 +163,9 @@ export const AUDIO_EXTENSIONS = ['wav', 'flac', 'ogg', 'mp3', 'aif', 'aiff']
 
 export const ENGINE_CHANNELS = {
   status: 'engine:status',
+  listDevices: 'engine:list-devices',
+  setOutputDevice: 'engine:set-output-device',
+  setInputDevice: 'engine:set-input-device',
   execute: 'engine:execute',
   undo: 'engine:undo',
   redo: 'engine:redo',
@@ -192,6 +207,12 @@ export interface EngineBridge {
   undo(projectId: string): Promise<EngineProjectState>
   redo(projectId: string): Promise<EngineProjectState>
   getStatus(): Promise<EngineStatus>
+  /** Busca las salidas y micrófonos de la computadora. */
+  listDevices(): Promise<AudioDevices>
+  /** Cambia la salida ('' = predeterminada). Rechaza con un error claro si no existe. */
+  setOutputDevice(name: string): Promise<EngineOutput>
+  /** Elige el micrófono para las siguientes grabaciones ('' = predeterminado). */
+  setInputDevice(name: string): Promise<void>
   /** Abre el proyecto en el motor, leyendo su project.json (si ya estaba abierto, regresa su estado). */
   openProject(projectId: string): Promise<EngineProjectState>
   /**

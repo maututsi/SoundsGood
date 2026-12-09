@@ -7,9 +7,9 @@
   padding: 0 var(--space-10);
   background: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.75),
+    color-mix(in srgb, var(--color-surface) 75%, transparent),
     rgba(191, 238, 221, 0.35) 45%,
-    rgba(255, 255, 255, 0.75)
+    color-mix(in srgb, var(--color-surface) 75%, transparent)
   );
 }
 

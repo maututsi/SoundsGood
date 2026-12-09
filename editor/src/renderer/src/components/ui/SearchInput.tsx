@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react'
 import type { InputHTMLAttributes } from 'react'
 
+import { useT } from '../../data/preferences'
 import styles from './SearchInput.module.css'
 
 export interface SearchInputProps extends Omit<
@@ -16,11 +17,13 @@ export interface SearchInputProps extends Omit<
 export function SearchInput({
   value,
   onChange,
-  placeholder = 'Buscar',
+  placeholder,
   label,
   className,
   ...rest
 }: SearchInputProps): React.JSX.Element {
+  const t = useT()
+  placeholder ??= t('common.search')
   return (
     <label className={['iridescent', styles.field, className].filter(Boolean).join(' ')}>
       <Search className={styles.icon} size={22} strokeWidth={1.75} aria-hidden="true" />

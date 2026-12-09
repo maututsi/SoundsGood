@@ -16,8 +16,10 @@ import { IconButton } from '../components/ui/IconButton'
 import { useAppData } from '../data/app-data'
 import { useEngineStatus } from '../data/engine-status'
 import { useOpenProjects } from '../data/open-projects'
+import { useT } from '../data/preferences'
 import { useProjectEngine } from '../engine/useProjectEngine'
 import { exportPath } from '../lib/routes'
+import { matchShortcut } from '../lib/shortcuts'
 import styles from './ProjectPage.module.css'
 
 /** Si el foco está en algo donde Espacio ya hace algo (escribir, presionar un botón). */
@@ -32,6 +34,7 @@ export function ProjectPage(): React.JSX.Element {
   const { projectId = '' } = useParams()
   const navigate = useNavigate()
   const { projects } = useAppData()
+  const t = useT()
   const { openProject } = useOpenProjects()
   const engineStatus = useEngineStatus()
   const project = projects.find((item) => item.id === projectId)
@@ -59,16 +62,14 @@ export function ProjectPage(): React.JSX.Element {
         (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
       )
         return
-      if (!(event.ctrlKey || event.metaKey) || event.repeat) return
-      const key = event.key.toLowerCase()
-      if (key === 's') {
+      if (event.repeat) return
+      const shortcut = matchShortcut(event)
+      if (shortcut === 'save') {
         event.preventDefault()
         save()
-        return
-      }
-      if (key === 'z' || key === 'y') {
+      } else if (shortcut === 'undo' || shortcut === 'redo') {
         event.preventDefault()
-        if (key === 'y' || event.shiftKey) redo()
+        if (shortcut === 'redo') redo()
         else undo()
       }
     }
@@ -88,7 +89,8 @@ export function ProjectPage(): React.JSX.Element {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
       if (dialogOpen) return
-      if (event.code !== 'Space' || event.repeat || isInteractive(event.target)) return
+      if (matchShortcut(event) !== 'playPause' || event.repeat || isInteractive(event.target))
+        return
       event.preventDefault()
       togglePlay()
     }
@@ -99,9 +101,9 @@ export function ProjectPage(): React.JSX.Element {
   if (!project) {
     return (
       <>
-        <PageHeader title="No se encontró el proyecto" size="md" />
+        <PageHeader title={t('project.notFound')} size="md" />
         <p className={styles.missing}>
-          Puede que se haya borrado o movido. <Link to="/proyectos">Ver mis proyectos</Link>
+          {t('project.notFoundHint')} <Link to="/proyectos">{t('project.seeProjects')}</Link>
         </p>
       </>
     )
@@ -137,21 +139,23 @@ export function ProjectPage(): React.JSX.Element {
             {engine.project && (
               <span className={styles.saveStatus} role="status" data-testid="save-status">
                 {engine.saving
-                  ? 'Guardando…'
+                  ? t('project.saving')
                   : engine.project.dirty
-                    ? 'Cambios sin guardar'
-                    : 'Guardado'}
+                    ? t('project.unsaved')
+                    : t('project.saved')}
               </span>
             )}
             <IconButton
-              label="Deshacer"
+              label={t('project.undo')}
+              tip={t('tips.undo')}
               icon={<Undo2 size={22} strokeWidth={1.5} />}
               size="lg"
               disabled={!engine.project?.canUndo || engine.importing || engine.processing}
               onClick={engine.undo}
             />
             <IconButton
-              label="Rehacer"
+              label={t('project.redo')}
+              tip={t('tips.redo')}
               icon={<Redo2 size={22} strokeWidth={1.5} />}
               size="lg"
               disabled={!engine.project?.canRedo || engine.importing || engine.processing}
@@ -163,25 +167,21 @@ export function ProjectPage(): React.JSX.Element {
               icon={<FileOutput size={22} strokeWidth={1.5} />}
               disabled={!hasTracks || engine.importing || engine.processing}
               onClick={() => navigate(exportPath(projectId))}
+              tip={t('tips.export')}
             >
-              Exportar
+              {t('project.export')}
             </Button>
           </>
         }
       />
 
       {engineStatus?.available === false && (
-        <p className={styles.notice}>
-          El motor de audio no está disponible, así que por ahora no se pueden importar ni
-          reproducir audios.
-        </p>
+        <p className={styles.notice}>{t('project.engineUnavailable')}</p>
       )}
 
       {engine.project && engine.project.missingFiles.length > 0 && (
         <p className={styles.notice} data-testid="missing-files">
-          No se encontraron estos audios en la carpeta del proyecto:{' '}
-          {engine.project.missingFiles.join(', ')}. Sus clips quedan en silencio hasta que vuelvas a
-          ponerlos en la carpeta audio.
+          {t('project.missingFiles', { files: engine.project.missingFiles.join(', ') })}
         </p>
       )}
 
@@ -191,7 +191,7 @@ export function ProjectPage(): React.JSX.Element {
           <button
             type="button"
             className={styles.dismiss}
-            aria-label="Cerrar aviso"
+            aria-label={t('common.dismiss')}
             onClick={engine.dismissError}
           >
             <X size={16} aria-hidden="true" />
@@ -244,38 +244,41 @@ export function ProjectPage(): React.JSX.Element {
 
         <DropZone
           size={hasTracks ? 'md' : 'lg'}
-          text={
-            engine.importing ? 'Importando…' : 'Arrastra un audio aquí para sumarlo como pista o'
-          }
+          text={engine.importing ? t('project.importing') : t('project.dropHint')}
           action={
             <Button
               disabled={!engineReady || engine.importing || engine.processing}
               onClick={() => setDialog('sounds')}
+              tip={t('tips.chooseSound')}
             >
-              Elige un sonido
+              {t('project.chooseSound')}
             </Button>
           }
         >
           <div className={styles.record}>
-            <span className={styles.recordHint}>También puedes</span>
+            <span className={styles.recordHint}>{t('project.alsoYouCan')}</span>
             <Button
               icon={<span className={styles.recordDot} />}
               disabled={!engineReady || engine.importing || engine.processing}
               onClick={() => setDialog('record')}
+              tip={t('tips.record')}
             >
-              {hasTracks ? 'Grabar nueva pista' : 'Grabar una pista'}
+              {hasTracks ? t('project.recordNew') : t('project.recordFirst')}
             </Button>
           </div>
         </DropZone>
-        <div className={styles.secondary} role="toolbar" aria-label="Pistas y vista">
+        <div className={styles.secondary} role="toolbar" aria-label={t('project.tracksAndView')}>
           <Button
             size="sm"
             disabled={!engine.project || engine.importing || engine.processing}
             onClick={() =>
-              engine.execute({ type: 'add_track', name: 'Pista ' + (tracks.length + 1) })
+              engine.execute({
+                type: 'add_track',
+                name: t('project.trackName', { number: tracks.length + 1 })
+              })
             }
           >
-            Agregar pista
+            {t('project.addTrack')}
           </Button>
           <Button
             size="sm"
@@ -284,12 +287,12 @@ export function ProjectPage(): React.JSX.Element {
               selectedClip && engine.execute({ type: 'remove_clip', clipId: selectedClip.id })
             }
           >
-            Borrar clip
+            {t('project.deleteClip')}
           </Button>
           <label className={styles.zoom}>
-            Zoom
+            {t('project.zoom')}
             <input
-              aria-label="Zoom"
+              aria-label={t('project.zoom')}
               type="range"
               min="1"
               max="8"

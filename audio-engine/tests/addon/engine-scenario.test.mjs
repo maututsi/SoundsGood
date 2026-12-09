@@ -51,8 +51,27 @@ function checkExport(result) {
   assert.match(exported.badFormat, /wav, flac u ogg/)
 }
 
+function checkDevices(devices) {
+  const { list } = devices
+  assert.ok(Array.isArray(list.outputs) && list.outputs.every((name) => typeof name === 'string' && name !== ''))
+  assert.ok(Array.isArray(list.inputs) && list.inputs.every((name) => typeof name === 'string' && name !== ''))
+  // El predeterminado es uno de la lista (o vacío si no hay ninguno).
+  assert.ok(list.defaultOutput === '' || list.outputs.includes(list.defaultOutput))
+  assert.ok(list.defaultInput === '' || list.inputs.includes(list.defaultInput))
+  // Al empezar se usan los predeterminados.
+  assert.equal(list.output, '')
+  assert.equal(list.input, '')
+  assert.match(devices.missingOutputError, /No se encontró la salida de audio "Bocina que no existe 123"/)
+  assert.match(devices.missingInputError, /No se encontró el micrófono "Micrófono que no existe 123"/)
+  assert.match(devices.badArgumentError, /deviceName/)
+  assert.equal(devices.defaultOutput.virtualDevice, true)
+  assert.equal(devices.defaultInputError, null)
+  if (devices.chosen) assert.equal(devices.chosen.input, devices.chosen.expected)
+}
+
 function checkScenario(result) {
   checkExport(result)
+  checkDevices(result.devices)
   // Salida virtual (pedida a propósito para que la prueba no dependa de la tarjeta de sonido).
   assert.equal(result.output.virtualDevice, true)
 
