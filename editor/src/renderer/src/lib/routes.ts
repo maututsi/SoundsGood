@@ -7,3 +7,6 @@ export function projectPath(projectId: string): string {
 export function exportPath(projectId: string): string {
   return `/proyecto/${projectId}/exportar`
 }
+
+/** "Cuenta y configuración" abierta en la pestaña Mi cuenta. */
+export const ACCOUNT_SECTION_PATH = '/cuenta?seccion=mi-cuenta'

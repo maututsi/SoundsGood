@@ -2,6 +2,13 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import { electronAPI } from '@electron-toolkit/preload'
 
 import {
+  ACCOUNT_CHANNELS,
+  SOUNDS_CHANNELS,
+  type AccountBridge,
+  type AccountState,
+  type SoundsBridge
+} from '../shared/account'
+import {
   ENGINE_CHANNELS,
   type EngineBridge,
   type PreviewState,
@@ -65,7 +72,6 @@ const engine: EngineBridge = {
   defaultExportFolder: () => ipcRenderer.invoke(ENGINE_CHANNELS.defaultExportFolder),
   chooseExportFolder: (current) => ipcRenderer.invoke(ENGINE_CHANNELS.chooseExportFolder, current),
   showExportedFile: (path) => ipcRenderer.invoke(ENGINE_CHANNELS.showExportedFile, path),
-  listExampleSounds: () => ipcRenderer.invoke(ENGINE_CHANNELS.exampleSounds),
   // Con contextIsolation, File.path ya no existe: Electron da la ruta con webUtils.
   pathForFile: (file) => webUtils.getPathForFile(file)
 }
@@ -88,6 +94,27 @@ const settings: SettingsBridge = {
   chooseSaveFolder: () => ipcRenderer.invoke(SETTINGS_CHANNELS.chooseSaveFolder)
 }
 
+const account: AccountBridge = {
+  get: () => ipcRenderer.invoke(ACCOUNT_CHANNELS.get),
+  register: (input) => ipcRenderer.invoke(ACCOUNT_CHANNELS.register, input),
+  login: (input) => ipcRenderer.invoke(ACCOUNT_CHANNELS.login, input),
+  logout: () => ipcRenderer.invoke(ACCOUNT_CHANNELS.logout),
+  rename: (name) => ipcRenderer.invoke(ACCOUNT_CHANNELS.rename, name),
+  onChange: (listener) => subscribe<AccountState>(ACCOUNT_CHANNELS.changed, listener)
+}
+
+const sounds: SoundsBridge = {
+  library: () => ipcRenderer.invoke(SOUNDS_CHANNELS.library),
+  search: (query, page) => ipcRenderer.invoke(SOUNDS_CHANNELS.search, query, page),
+  mine: () => ipcRenderer.invoke(SOUNDS_CHANNELS.mine),
+  upload: (path) => ipcRenderer.invoke(SOUNDS_CHANNELS.upload, path),
+  chooseAndUpload: () => ipcRenderer.invoke(SOUNDS_CHANNELS.chooseAndUpload),
+  setPublished: (id, published) => ipcRenderer.invoke(SOUNDS_CHANNELS.setPublished, id, published),
+  rename: (id, title) => ipcRenderer.invoke(SOUNDS_CHANNELS.rename, id, title),
+  remove: (id) => ipcRenderer.invoke(SOUNDS_CHANNELS.remove, id),
+  localFile: (source, id, title) => ipcRenderer.invoke(SOUNDS_CHANNELS.localFile, source, id, title)
+}
+
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise
 // just add to the DOM global.
@@ -97,6 +124,8 @@ if (process.contextIsolated) {
     contextBridge.exposeInMainWorld('engine', engine)
     contextBridge.exposeInMainWorld('projects', projects)
     contextBridge.exposeInMainWorld('settings', settings)
+    contextBridge.exposeInMainWorld('account', account)
+    contextBridge.exposeInMainWorld('sounds', sounds)
   } catch (error) {
     console.error(error)
   }
@@ -109,4 +138,8 @@ if (process.contextIsolated) {
   window.projects = projects
   // @ts-ignore (define in dts)
   window.settings = settings
+  // @ts-ignore (define in dts)
+  window.account = account
+  // @ts-ignore (define in dts)
+  window.sounds = sounds
 }

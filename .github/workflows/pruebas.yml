@@ -1,4 +1,5 @@
-# Compila el motor y corre todas las pruebas (C++, addon, editor y punta a punta).
+# Compila el motor y corre todas las pruebas (C++, addon, editor y punta a punta)
+# en Windows, y las del backend (con PostgreSQL y MinIO en Docker) en Linux.
 #
 # Corre una sola vez por cambio:
 # - En cada pull request hacia development o main (y en cada push nuevo al PR).
@@ -86,3 +87,42 @@ jobs:
           name: playwright-trazas
           path: editor/test-results/
           if-no-files-found: ignore
+
+  backend:
+    name: Backend
+    # Los runners de Windows no corren contenedores de Linux; el backend sí.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v5
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Dependencias
+        run: npm ci
+
+      - name: Typecheck y formato
+        run: npm run typecheck && npm run format:check
+
+      - name: Levantar API, PostgreSQL y MinIO en Docker
+        run: docker compose up -d --build --wait
+
+      - name: Prueba de humo (/health dentro de Docker)
+        run: curl --fail --silent --show-error http://localhost:3000/health
+
+      - name: Pruebas del backend
+        run: npm test
+
+      - name: Logs de Docker si algo falló
+        if: failure()
+        run: docker compose logs

@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { registerAccount } from './account'
 import { registerData } from './data'
 import { registerEngine } from './engine'
 
@@ -67,6 +68,7 @@ app.whenReady().then(async () => {
 
   const { projects, settings, documentsDir } = await registerData()
   registerEngine(projects, { saveFolder: () => settings.saveFolder(), documentsDir })
+  await registerAccount()
 
   createWindow()
 

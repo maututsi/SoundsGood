@@ -114,65 +114,6 @@ describe('Mis proyectos', () => {
   })
 })
 
-describe('Sonidos', () => {
-  const shelf = (name: string): HTMLElement => screen.getByRole('region', { name })
-
-  it('la biblioteca muestra sus categorías de 4 en 4 y la flecha pasa de página', () => {
-    renderApp({ route: '/sonidos' })
-
-    const trending = shelf('En tendencia')
-    expect(within(trending).getAllByRole('listitem')).toHaveLength(4)
-    expect(within(trending).getByText('Ambientación')).toBeInTheDocument()
-
-    fireEvent.click(within(trending).getByRole('button', { name: 'Ver más de En tendencia' }))
-    expect(within(trending).queryByText('Ambientación')).not.toBeInTheDocument()
-    expect(within(trending).getByText('Lluvia suave')).toBeInTheDocument()
-
-    fireEvent.click(within(trending).getByRole('button', { name: 'Ver más de En tendencia' }))
-    expect(within(trending).getByText('Ambientación')).toBeInTheDocument()
-  })
-
-  it('una categoría de una sola página no muestra flecha', () => {
-    renderApp({ route: '/sonidos' })
-    expect(
-      within(shelf('Efectos')).queryByRole('button', { name: /Ver más/ })
-    ).not.toBeInTheDocument()
-  })
-
-  it('"Tus audios" separa sin publicar y publicados', () => {
-    renderApp({ route: '/sonidos' })
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Tus audios' }))
-    expect(within(shelf('Tus audios sin publicar')).getByText('One vs All')).toBeInTheDocument()
-    expect(
-      within(shelf('Tus audios publicados')).getByText('Intro del podcast')
-    ).toBeInTheDocument()
-    expect(screen.getByText('Arrastra un audio para subirlo')).toBeInTheDocument()
-  })
-
-  it('sin audios publicados muestra "Nada por aquí…"', () => {
-    renderApp({ route: '/sonidos', data: { userSounds: { unpublished: [], published: [] } } })
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Tus audios' }))
-    expect(within(shelf('Tus audios publicados')).getByText('Nada por aquí…')).toBeInTheDocument()
-  })
-
-  it('busca por título o autor', () => {
-    renderApp({ route: '/sonidos' })
-
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar audio' }), {
-      target: { value: 'keit' }
-    })
-    const items = within(shelf('En tendencia')).getAllByRole('listitem')
-    expect(items).toHaveLength(2)
-    expect(items[0]).toHaveTextContent('Goofy ahh sound0:07 • keit')
-    expect(items[1]).toHaveTextContent('Campanita0:03 • keit')
-    expect(
-      within(shelf('Música de fondo')).getByText('Ningún audio coincide con “keit”.')
-    ).toBeInTheDocument()
-  })
-})
-
 describe('Papelera', () => {
   const rows = (): HTMLElement[] => screen.getAllByRole('row').slice(1)
 
@@ -248,7 +189,7 @@ describe('Cuenta y configuración', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: 'Consejos al pasar el cursor' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Mi cuenta' }))
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Aquí podrás iniciar sesión')
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Cargando…')
 
     fireEvent.click(screen.getByRole('tab', { name: 'General' }))
     expect(screen.getByRole('switch', { name: 'Consejos al pasar el cursor' })).toHaveAttribute(

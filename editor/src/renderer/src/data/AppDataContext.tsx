@@ -3,15 +3,14 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { TRASH_RETENTION_DAYS, type SettingsUpdate } from '../../../shared/projects'
 import { AppDataContext, type AppDataValue } from './app-data'
 import { errorMessage, type DataBackend } from './backend'
-import { createExampleContent } from './mock-data'
 import type { AppData, ProjectSummary } from './types'
 
 const byNewest = (a: ProjectSummary, b: ProjectSummary): number =>
   b.modifiedAt.getTime() - a.modifiedAt.getTime()
 
 /**
- * Datos de la app. Proyectos, papelera y configuración vienen del backend
- * (disco); usuario y sonidos son datos de ejemplo hasta la etapa 9.
+ * Datos de la app: proyectos, papelera y configuración, que vienen del disco.
+ * La cuenta y los sonidos del servidor están en AccountProvider y data/sounds.
  *
  * Los cambios se aplican primero en pantalla y luego se guardan. Si guardar
  * falla, se muestra el error y se vuelve a leer el estado real del disco.
@@ -54,7 +53,6 @@ export function AppDataProvider({
       .then(([projects, trash, settingsState]) => {
         if (cancelled) return
         setData({
-          ...createExampleContent(),
           projects,
           trash,
           trashRetentionDays: TRASH_RETENTION_DAYS,

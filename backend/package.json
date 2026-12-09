@@ -1,0 +1,34 @@
+{
+  "name": "soundsgood-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API local de Sounds Good: cuentas, biblioteca (Freesound) y Tus audios",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "dev": "node --watch src/server.ts",
+    "migrate": "node src/db/migrate-cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@fastify/multipart": "^10.1.9",
+    "fastify": "^5.12.8",
+    "minio": "^8.0.7",
+    "music-metadata": "^11.16.1",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

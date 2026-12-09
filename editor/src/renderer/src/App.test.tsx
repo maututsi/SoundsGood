@@ -38,10 +38,10 @@ describe('menú lateral', () => {
     ).toBeInTheDocument()
   })
 
-  it('el bloque del usuario lleva a Cuenta y configuración', () => {
+  it('el bloque del usuario lleva a Cuenta y configuración', async () => {
     renderApp()
 
-    fireEvent.click(screen.getByRole('link', { name: /Jason Duval/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /Jason Duval/ }))
     expect(
       screen.getByRole('heading', { level: 1, name: 'Cuenta y configuración' })
     ).toBeInTheDocument()

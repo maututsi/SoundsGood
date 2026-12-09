@@ -1,4 +1,7 @@
 import { useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
+
+import { AccountPanel } from '../components/account/AccountPanel'
 
 import { PageHeader } from '../components/layout/PageHeader'
 import { Button } from '../components/ui/Button'
@@ -124,7 +127,11 @@ function ComingSoon({ text }: { text: string }): React.JSX.Element {
 }
 
 export function SettingsPage(): React.JSX.Element {
-  const [section, setSection] = useState<Section>('general')
+  // ?seccion=mi-cuenta abre directo en Mi cuenta (p. ej. desde "Iniciar sesión" en Sonidos).
+  const [params] = useSearchParams()
+  const [section, setSection] = useState<Section>(
+    params.get('seccion') === 'mi-cuenta' ? 'account' : 'general'
+  )
 
   return (
     <>
@@ -164,9 +171,7 @@ export function SettingsPage(): React.JSX.Element {
         >
           {section === 'general' && <GeneralSettings />}
           {section === 'audio' && <AudioSettings />}
-          {section === 'account' && (
-            <ComingSoon text="Aquí podrás iniciar sesión y administrar tu cuenta." />
-          )}
+          {section === 'account' && <AccountPanel />}
           {section === 'shortcuts' && (
             <ComingSoon text="Aquí verás los atajos del teclado para editar más rápido." />
           )}

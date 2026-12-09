@@ -10,6 +10,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 
+import { startFakeApi, type FakeApi } from './fake-api'
+
 const editorDir = resolve(__dirname, '..')
 
 /** Carpetas temporales de cada prueba: nunca se tocan los proyectos reales. */
@@ -20,6 +22,13 @@ interface Sandbox {
 }
 
 let sandbox: Sandbox
+/**
+ * API del backend para todas las pruebas: la falsa (fake-api.ts) o, con
+ * SOUNDSGOOD_E2E_API_URL, el backend real (p. ej. el de Docker, http://localhost:3000).
+ * Contra el real solo corren las pruebas que no dependen de la Biblioteca falsa.
+ */
+let api: FakeApi | null = null
+const REAL_API_URL = process.env.SOUNDSGOOD_E2E_API_URL
 let app: ElectronApplication
 let window: Page
 
@@ -37,6 +46,7 @@ async function launch(): Promise<void> {
   env.SOUNDSGOOD_AUDIO_DEVICE = 'virtual'
   // Entrada simulada: grabar produce un tono de 440 Hz en lugar de abrir el micrófono.
   env.SOUNDSGOOD_AUDIO_INPUT = 'simulated'
+  env.SOUNDSGOOD_API_URL = REAL_API_URL ?? api!.url
 
   const executablePath = process.env.SOUNDSGOOD_E2E_EXECUTABLE
   app = await electron.launch({
@@ -47,6 +57,14 @@ async function launch(): Promise<void> {
   window = await app.firstWindow()
   await expect(window.getByRole('navigation', { name: 'Menú principal' })).toBeVisible()
 }
+
+test.beforeAll(async () => {
+  if (!REAL_API_URL) api = await startFakeApi()
+})
+
+test.afterAll(async () => {
+  await api?.close()
+})
 
 test.beforeEach(async () => {
   const root = mkdtempSync(join(tmpdir(), 'soundsgood-e2e-'))
@@ -191,6 +209,8 @@ test('los cambios siguen ahí al volver a abrir la app', async () => {
   await window.getByRole('button', { name: 'Agregar Mi podcast a favoritos' }).click()
 
   await window.getByRole('link', { name: /Cuenta y configuración/ }).click()
+  // Sin sesión, el enlace abre Mi cuenta; la configuración está en General.
+  await window.getByRole('tab', { name: 'General' }).click()
   await window.getByRole('switch', { name: 'Consejos al pasar el cursor' }).click()
   await expect(window.getByRole('switch', { name: 'Consejos al pasar el cursor' })).toHaveAttribute(
     'aria-checked',
@@ -206,6 +226,7 @@ test('los cambios siguen ahí al volver a abrir la app', async () => {
   await expect(window.getByRole('button', { name: 'Abrir Mi podcast' })).toBeVisible()
 
   await window.getByRole('link', { name: /Cuenta y configuración/ }).click()
+  await window.getByRole('tab', { name: 'General' }).click()
   await expect(window.getByRole('switch', { name: 'Consejos al pasar el cursor' })).toHaveAttribute(
     'aria-checked',
     'false'
@@ -361,13 +382,14 @@ test('grabar: descartar y regrabar no deja nada en el proyecto', async () => {
   expect(readdirSync(join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'audio'))).toEqual([])
 })
 
-test('elegir sonidos: escuchar la vista previa y usar varios', async () => {
+test('elegir sonidos: escuchar la Biblioteca y usar varios', async () => {
+  test.skip(api === null, 'Usa la Biblioteca del servidor falso')
   await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
   await window.getByRole('button', { name: 'Elige un sonido' }).click()
   const chooser = window.getByRole('dialog', { name: 'Elegir sonidos' })
   await expect(chooser.getByRole('region', { name: 'Efectos' })).toBeVisible()
 
-  // ▶ suena en el motor real y, al terminar (1.6 s), el botón regresa a ▶.
+  // ▶ baja el audio del servidor y suena en el motor real; al terminar (1.5 s) regresa a ▶.
   await chooser.getByRole('button', { name: 'Escuchar Campanita' }).click()
   await expect(chooser.getByRole('button', { name: 'Pausar Campanita' })).toBeVisible()
   await expect(chooser.getByRole('button', { name: 'Escuchar Campanita' })).toBeVisible({
@@ -375,15 +397,76 @@ test('elegir sonidos: escuchar la vista previa y usar varios', async () => {
   })
 
   await chooser.getByRole('checkbox', { name: 'Elegir Click' }).check()
-  await chooser.getByRole('checkbox', { name: 'Elegir Tono de 440 Hz' }).check()
+  await chooser.getByRole('checkbox', { name: 'Elegir Piano tranquilo' }).check()
   await chooser.getByRole('button', { name: 'Usar (2)' }).click()
 
-  await expect(window.getByRole('group', { name: 'Pista click.wav' })).toBeVisible()
-  await expect(window.getByRole('group', { name: 'Pista tono-440.wav' })).toBeVisible()
+  // Las pistas se llaman como el sonido.
+  await expect(window.getByRole('group', { name: 'Pista Click.wav' })).toBeVisible()
+  await expect(window.getByRole('group', { name: 'Pista Piano tranquilo.wav' })).toBeVisible()
   const audio = join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'audio')
-  expect(existsSync(join(audio, 'click.wav'))).toBe(true)
-  expect(existsSync(join(audio, 'tono-440.wav'))).toBe(true)
+  expect(existsSync(join(audio, 'Click.wav'))).toBe(true)
+  expect(existsSync(join(audio, 'Piano tranquilo.wav'))).toBe(true)
   await expect(window.getByText('/ 0:02')).toBeVisible()
+  expect(api?.requests).toContain('GET /library/sounds/504/audio')
+})
+
+test('cuenta: crear, subir a Tus audios, publicar y seguir con sesión al reabrir', async () => {
+  const email = `ana-${Date.now()}@ejemplo.com`
+
+  // Sin sesión, la barra lateral invita a iniciarla.
+  await window.getByRole('link', { name: /Iniciar sesión/ }).click()
+  await window.getByRole('button', { name: 'Crear una cuenta' }).click()
+  const form = window.getByRole('form', { name: 'Crear cuenta' })
+  await form.getByLabel('Nombre').fill('Ana López')
+  await form.getByLabel('Correo').fill(email)
+  await form.getByLabel('Contraseña').fill('secreto123')
+  await form.getByRole('button', { name: 'Crear cuenta' }).click()
+  await expect(window.getByRole('form', { name: 'Tu cuenta' })).toContainText(email)
+  await expect(window.getByRole('link', { name: /Ana López/ })).toBeVisible()
+
+  // La Biblioteca viene del servidor.
+  await menu().getByRole('link', { name: 'Sonidos' }).click()
+  if (api)
+    await expect(
+      window.getByRole('region', { name: 'En tendencia' }).getByText('Campanita')
+    ).toBeVisible()
+
+  // Subir un audio con "Elegir archivo" (diálogo simulado).
+  const wav = join(sandbox.userData, '..', 'Saludo.wav')
+  writeWav(wav, 1)
+  await window.getByRole('radio', { name: 'Tus audios' }).click()
+  await mockOpenDialog([wav])
+  await window.getByRole('button', { name: 'Elegir archivo' }).click()
+  const unpublished = window.getByRole('region', { name: 'Tus audios sin publicar' })
+  await expect(unpublished.getByText('Saludo')).toBeVisible()
+  if (api) expect(api.sounds().map((sound) => sound.fileName)).toContain('Saludo.wav')
+
+  // Escucharlo lo baja del servidor y suena en el motor.
+  await unpublished.getByRole('button', { name: 'Escuchar Saludo' }).click()
+  await expect(unpublished.getByRole('button', { name: 'Pausar Saludo' })).toBeVisible()
+
+  await unpublished.getByRole('button', { name: 'Más opciones de Saludo' }).click()
+  await window.getByRole('menuitem', { name: 'Publicar' }).click()
+  await expect(
+    window.getByRole('region', { name: 'Tus audios publicados' }).getByText('Saludo')
+  ).toBeVisible()
+
+  // La sesión se guarda (cifrada) y sigue al volver a abrir la app.
+  await app.close()
+  await launch()
+  await expect(window.getByRole('link', { name: /Ana López/ })).toBeVisible()
+  await menu().getByRole('link', { name: 'Sonidos' }).click()
+  await window.getByRole('radio', { name: 'Tus audios' }).click()
+  await expect(
+    window.getByRole('region', { name: 'Tus audios publicados' }).getByText('Saludo')
+  ).toBeVisible()
+  expect(readFileSync(join(sandbox.userData, 'sesion.json'), 'utf8')).toContain('"encrypted"')
+
+  // Cerrar sesión.
+  await window.getByRole('link', { name: /Ana López/ }).click()
+  await window.getByRole('tab', { name: 'Mi cuenta' }).click()
+  await window.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await expect(window.getByRole('link', { name: /Iniciar sesión/ })).toBeVisible()
 })
 
 /** Abre un proyecto desde Mis proyectos (como al volver a abrir la app). */

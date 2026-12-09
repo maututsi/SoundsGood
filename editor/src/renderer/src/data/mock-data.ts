@@ -1,16 +1,11 @@
 // Datos de ejemplo basados en los textos de los mockups.
 // createMockData arma un estado completo para las pruebas del renderer.
 
-import type { AppData, Sound } from './types'
+import type { AppData } from './types'
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
-
-function sound(id: string, title: string, duration: string, author?: string): Sound {
-  const [minutes, seconds] = duration.split(':').map(Number)
-  return { id, title, author, durationSeconds: minutes * 60 + seconds }
-}
 
 export function createMockData(now: Date = new Date()): AppData {
   const ago = (ms: number): Date => new Date(now.getTime() - ms)
@@ -129,7 +124,6 @@ export function createMockData(now: Date = new Date()): AppData {
       }
     ],
     trashRetentionDays: 30,
-    ...createExampleContent(),
 
     settings: {
       language: 'es-MX',
@@ -139,65 +133,5 @@ export function createMockData(now: Date = new Date()): AppData {
       tooltips: true
     },
     saveFolderLabel: 'Documentos > SoundsGood'
-  }
-}
-
-/**
- * Usuario y sonidos de ejemplo. La app los usa hasta que exista el backend
- * (etapa 9); proyectos, papelera y configuración ya vienen del disco.
- */
-export function createExampleContent(): Pick<AppData, 'user' | 'library' | 'userSounds'> {
-  return {
-    user: { name: 'Jason Duval' },
-
-    library: [
-      {
-        id: 'trending',
-        title: 'En tendencia',
-        sounds: [
-          sound('l1', 'Ambientación', '2:05', 'Ernesto León'),
-          sound('l2', 'Yara yara phonk', '3:20', 'Emilianosauro'),
-          sound('l3', 'Goofy ahh sound', '0:07', 'keit'),
-          sound('l4', 'Jumper', '4:08', 'Waterflame'),
-          sound('l5', 'Lluvia suave', '5:12', 'Marina Solís'),
-          sound('l6', 'Aplausos', '0:09', 'Estudio Norte'),
-          sound('l7', 'Campanita', '0:03', 'keit'),
-          sound('l8', 'Suspenso', '1:40', 'Ernesto León')
-        ]
-      },
-      {
-        id: 'background',
-        title: 'Música de fondo',
-        sounds: [
-          sound('l9', 'Jazz sensual', '12:44', 'Gerardo Urban'),
-          sound('l10', 'Elevator Music', '8:36', 'Kevin McLeod'),
-          sound('l11', 'Cero supuestos', '0:59', 'Dream Team Software'),
-          sound('l12', 'On & on', '4:50', 'Cartoon & Jéja'),
-          sound('l13', 'Lo-fi para estudiar', '3:33', 'Marina Solís'),
-          sound('l14', 'Piano tranquilo', '2:48', 'Estudio Norte')
-        ]
-      },
-      {
-        id: 'effects',
-        title: 'Efectos',
-        sounds: [
-          sound('l15', 'Click', '0:01', 'Estudio Norte'),
-          sound('l16', 'Puerta', '0:02', 'Estudio Norte'),
-          sound('l17', 'Teléfono', '0:04', 'keit'),
-          sound('l18', 'Risas', '0:06', 'Emilianosauro')
-        ]
-      }
-    ],
-
-    userSounds: {
-      unpublished: [
-        sound('u1', 'One vs All', '1:23'),
-        sound('u2', 'Intro nueva', '0:21'),
-        sound('u3', 'Proyectadas', '0:17'),
-        sound('u4', 'Click', '0:02'),
-        sound('u5', 'Cierre del episodio', '0:35')
-      ],
-      published: [sound('u6', 'Intro del podcast', '0:18', 'Jason Duval')]
-    }
   }
 }
