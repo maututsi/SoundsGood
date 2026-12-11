@@ -285,6 +285,33 @@ test('importar un audio lo muestra en la línea de tiempo y se puede reproducir'
   ).toBeVisible()
 })
 
+test('cursor: se arrastra desde la bolita y el motor lo sigue', async () => {
+  const wav = join(sandbox.userData, '..', 'cursor.wav')
+  writeWav(wav, 3)
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await importFromComputer([wav])
+  await expect(window.getByTestId('clip')).toHaveCount(1)
+  const position = window.getByTestId('transport-position')
+  await expect(position).toHaveText('0:00')
+
+  // El clip de 3 s mide 3 s en pantalla: arrastrar la bolita a 2/3 del clip deja el cursor en 0:02.
+  const clip = (await window.getByTestId('clip').boundingBox())!
+  const handle = (await window.getByTestId('playhead-handle').boundingBox())!
+  await window.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await window.mouse.down()
+  const targetX = clip.x + (clip.width * 2.2) / 3
+  await window.mouse.move(targetX, handle.y + 40, { steps: 8 })
+  // Mientras se arrastra, la línea ya va con el puntero.
+  await expect
+    .poll(async () => {
+      const line = (await window.getByTestId('playhead').boundingBox())!
+      return Math.abs(line.x + line.width / 2 - targetX)
+    })
+    .toBeLessThan(3)
+  await window.mouse.up()
+  await expect(position).toHaveText('0:02')
+})
+
 test('edición: cortar, deshacer, rehacer, silenciar y borrar', async () => {
   const wav = join(sandbox.userData, '..', 'edicion.wav')
   writeWav(wav, 3)

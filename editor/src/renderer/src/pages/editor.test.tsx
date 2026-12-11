@@ -166,10 +166,46 @@ describe('reproducción', () => {
     const { engine } = await withImportedAudio()
 
     // 600 px para 30 s visibles = 20 px/s → x = 20 es el segundo 1.
-    fireEvent.click(screen.getByTestId('ruler'), { clientX: 20 })
+    fireEvent.pointerDown(screen.getByTestId('ruler'), { clientX: 20, button: 0 })
+    fireEvent.pointerUp(window, { clientX: 20 })
 
     await waitFor(() => expect(engine.seek).toHaveBeenLastCalledWith(1))
     expect(screen.getByTestId('playhead')).toHaveStyle({ left: '20px' })
+  })
+
+  it.each([
+    ['la bolita', 'playhead-handle'],
+    ['la línea', 'playhead-grip'],
+    ['la regla', 'ruler']
+  ])('el cursor se arrastra desde %s y sigue al puntero', async (_, testId) => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get: () => 672
+    })
+    const { engine } = await withImportedAudio()
+    const playhead = screen.getByTestId('playhead')
+
+    // 20 px/s y el audio dura 2 s: agarrar en x = 0, arrastrar a x = 30 (1.5 s), pasar del
+    // final (se queda en 2 s, x = 40) y soltar en x = 10 (0.5 s).
+    fireEvent.pointerDown(screen.getByTestId(testId), { clientX: 0, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 30 })
+    expect(playhead).toHaveStyle({ left: '30px' })
+    expect(playhead.closest('[class*="scrubbing"]')).not.toBeNull()
+    await waitFor(() => expect(engine.seek).toHaveBeenLastCalledWith(1.5))
+    fireEvent.pointerMove(window, { clientX: 300 })
+    expect(playhead).toHaveStyle({ left: '40px' })
+
+    fireEvent.pointerUp(window, { clientX: 10 })
+    await waitFor(() => expect(engine.seek).toHaveBeenLastCalledWith(0.5))
+    await waitFor(() => expect(playhead).toHaveStyle({ left: '10px' }))
+    expect(playhead.closest('[class*="scrubbing"]')).toBeNull()
+
+    // Ya suelto, mover el puntero no mueve el cursor.
+    const calls = vi.mocked(engine.seek).mock.calls.length
+    fireEvent.pointerMove(window, { clientX: 30 })
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(engine.seek).toHaveBeenCalledTimes(calls)
+    expect(playhead).toHaveStyle({ left: '10px' })
   })
 
   it('salir del proyecto pausa la reproducción', async () => {

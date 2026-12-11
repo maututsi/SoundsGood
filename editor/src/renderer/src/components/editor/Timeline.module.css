@@ -111,6 +111,8 @@
 
 .playheadHandle {
   position: absolute;
+  cursor: grab;
+  pointer-events: auto;
   top: -12px;
   left: 50%;
   width: 18px;
@@ -119,6 +121,24 @@
   border-radius: var(--radius-full);
   background: var(--gradient-orb);
   transform: translateX(-50%);
+}
+
+/* Franja invisible sobre la línea del cursor para poder agarrarla (más ancha que la línea). */
+.playheadGrip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 10px;
+  cursor: ew-resize;
+  pointer-events: auto;
+  transform: translateX(-50%);
+}
+
+/* Mientras se arrastra el cursor, la mano de agarrar en toda la línea de tiempo. */
+.scrubbing,
+.scrubbing * {
+  cursor: grabbing !important;
 }
 
 .viewport {

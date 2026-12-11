@@ -1,5 +1,5 @@
 import { VolumeX } from 'lucide-react'
-import { useRef, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 
 import type {
   EngineCommand,
@@ -109,19 +109,81 @@ export function Timeline({
   const positionSeconds = transport ? transport.position / sampleRate : 0
   const fileNames = new Map(project.sources.map((source) => [source.id, source.fileName]))
 
-  function handleSeek(event: MouseEvent<HTMLElement>): void {
+  /** Segundo bajo una x de la pantalla (la regla y los carriles empiezan en la misma x). */
+  function secondsFor(clientX: number): number | null {
     const lanes = lanesRef.current
-    if (!lanes) return
-    const x = event.clientX - lanes.getBoundingClientRect().left
-    onSeek(secondsAt(x, pps, durationSeconds))
+    if (!lanes) return null
+    return secondsAt(clientX - lanes.getBoundingClientRect().left, pps, durationSeconds)
   }
+
+  function handleSeek(event: MouseEvent<HTMLElement>): void {
+    const seconds = secondsFor(event.clientX)
+    if (seconds !== null) onSeek(seconds)
+  }
+
+  // Arrastrar el cursor (desde la regla, la bolita o la línea): se dibuja donde
+  // está el puntero y al motor se le pide como mucho un salto por cuadro.
+  const [dragSeconds, setDragSeconds] = useState<number | null>(null)
+  const stopScrub = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopScrub.current?.(), [])
+
+  function startScrub(event: PointerEvent<HTMLElement>): void {
+    if (event.button !== 0) return
+    const first = secondsFor(event.clientX)
+    if (first === null) return
+    event.preventDefault()
+    event.stopPropagation()
+    stopScrub.current?.()
+    setDragSeconds(first)
+    onSeek(first)
+
+    let pending: number | null = null
+    let frame = 0
+    const move = (moveEvent: globalThis.PointerEvent): void => {
+      const seconds = secondsFor(moveEvent.clientX)
+      if (seconds === null) return
+      setDragSeconds(seconds)
+      pending = seconds
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0
+          if (pending !== null) onSeek(pending)
+          pending = null
+        })
+    }
+    const finish = (seconds: number | null): void => {
+      stop()
+      if (seconds !== null) onSeek(seconds)
+      setDragSeconds(null)
+    }
+    const up = (upEvent: globalThis.PointerEvent): void =>
+      finish(secondsFor(upEvent.clientX) ?? pending)
+    const cancel = (): void => finish(pending)
+    function stop(): void {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      stopScrub.current = null
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    stopScrub.current = stop
+  }
+  const playheadSeconds = dragSeconds ?? positionSeconds
 
   return (
     <div ref={viewportRef} className={styles.viewport}>
-      <div className={styles.timeline} style={{ width: `max(100%, ${width * zoom + 72}px)` }}>
+      <div
+        className={[styles.timeline, dragSeconds !== null && styles.scrubbing]
+          .filter(Boolean)
+          .join(' ')}
+        style={{ width: `max(100%, ${width * zoom + 72}px)` }}
+      >
         <div className={styles.rulerRow}>
           <div className={styles.gutter} />
-          <div className={styles.ruler} data-testid="ruler" onClick={handleSeek}>
+          <div className={styles.ruler} data-testid="ruler" onPointerDown={startScrub}>
             {rulerTicks(visibleSeconds, pps).map((seconds) => (
               <span key={seconds} className={styles.tick} style={{ left: seconds * pps }}>
                 {formatDuration(seconds)}
@@ -211,10 +273,21 @@ export function Timeline({
             <div
               className={styles.playhead}
               data-testid="playhead"
-              style={{ left: positionSeconds * pps }}
+              style={{ left: playheadSeconds * pps }}
               aria-hidden="true"
             >
-              <span className={styles.playheadHandle} />
+              <span
+                className={styles.playheadGrip}
+                data-testid="playhead-grip"
+                onPointerDown={startScrub}
+                onClick={(event) => event.stopPropagation()}
+              />
+              <span
+                className={styles.playheadHandle}
+                data-testid="playhead-handle"
+                onPointerDown={startScrub}
+                onClick={(event) => event.stopPropagation()}
+              />
             </div>
           </div>
         </div>
