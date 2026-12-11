@@ -197,6 +197,19 @@ namespace soundsgood::core
         return t.clips.back();
     }
 
+    const clip& project::paste_clip(const std::string& track_id, std::int64_t start, clip value,
+                                   const source_info* source)
+    {
+        auto& t = require_track(track_id);
+        if (source != nullptr)
+            value.source_id = add_source(source->file_name, source->length, source->channels).id;
+        value.timeline_start = start;
+        validate_clip(value);
+        value.id = next_id("clp");
+        t.clips.push_back(std::move(value));
+        return t.clips.back();
+    }
+
     void project::remove_clip(const std::string& id)
     {
         auto& t = clip_track(id);

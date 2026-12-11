@@ -67,6 +67,21 @@ function checkScenario(result) {
   assert.equal(result.copied, true)
   assert.match(result.missingError, /No se encontró el archivo no-existe\.wav/)
 
+  // Copiar y pegar un clip en otro proyecto: pista nueva, mismos ajustes, audio
+  // copiado una sola vez; deshacer lo quita. En el mismo proyecto no se copia el audio.
+  assert.deepEqual(result.paste, {
+    tracks: ['Pista 1'],
+    clip: { timelineStart: 24000, sourceStart: 48000, length: 48000, gainDb: -6 },
+    newId: true,
+    files: ['voz de prueba.wav'],
+    canUndo: true,
+    secondPaste: { clips: 2, sources: 1 },
+    undone: { clips: 1, tracks: 0, sources: 0 },
+    sameProjectSources: true,
+    sameProjectClips: 2,
+    badStart: 'Sample fuera de rango'
+  })
+
   // Picos: 96 000 / 960 = 100 bloques × (mín, máx); el seno llega a ~0.5.
   assert.equal(result.peaks.isFloat32Array, true)
   assert.equal(result.peaks.length, 200)

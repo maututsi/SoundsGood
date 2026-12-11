@@ -365,6 +365,136 @@ namespace soundsgood::audio
         return edit(id, [](core::project& model, core::command_history& history) { history.redo(model); });
     }
 
+    void audio_engine::copy_clip(const std::string& project_id, const std::string& clip_id)
+    {
+        const auto& entry = data(project_id);
+        for (const auto& track : entry.model->tracks())
+            for (const auto& clip : track.clips)
+            {
+                if (clip.id != clip_id)
+                    continue;
+                const auto* source = entry.model->find_source(clip.source_id);
+                const auto buffer = entry.buffers.find(clip.source_id);
+                if (source == nullptr || buffer == entry.buffers.end())
+                    throw engine_error("No se encontró el audio de este clip, así que no se puede copiar.");
+                const auto file = juce::File(juce::String::fromUTF8(entry.folder.c_str()))
+                                      .getChildFile("audio")
+                                      .getChildFile(juce::String::fromUTF8(source->file_name.c_str()));
+                copied_ = std::make_shared<const copied_clip>(
+                    copied_clip{project_id, clip, *source, file.getFullPathName().toStdString(), buffer->second});
+                pasted_sources_.clear();
+                return;
+            }
+        throw engine_error("No se encontró el clip " + clip_id + ".");
+    }
+
+    std::shared_ptr<prepared_paste> audio_engine::begin_paste(const std::string& project_id,
+                                                              const std::string& track_id,
+                                                              const std::string& track_name,
+                                                              std::int64_t timeline_start)
+    {
+        if (!copied_)
+            throw engine_error("No hay ningún clip copiado.");
+        const auto& entry = data(project_id);
+        auto paste = std::make_shared<prepared_paste>();
+        paste->copied = copied_;
+        paste->track_id = track_id;
+        paste->track_name = track_name;
+        paste->timeline_start = timeline_start;
+        paste->edit = std::make_shared<prepared_edit>(prepared_edit{
+            *entry.model, entry.history, entry.buffers, entry.graph, entry.revision, entry.identity});
+
+        // ¿El proyecto ya tiene este audio? (el mismo proyecto, o uno donde ya se pegó)
+        const auto* own = entry.model->find_source(copied_->clip.source_id);
+        const auto pasted = pasted_sources_.find(project_id);
+        const auto same_buffer = [&](const std::string& id) {
+            const auto it = entry.buffers.find(id);
+            return entry.model->find_source(id) != nullptr && it != entry.buffers.end() && it->second == copied_->buffer;
+        };
+        if (project_id == copied_->project_id && own != nullptr && own->file_name == copied_->source.file_name
+            && own->length == copied_->source.length)
+            paste->source_id = own->id;
+        else if (pasted != pasted_sources_.end() && same_buffer(pasted->second))
+            paste->source_id = pasted->second;
+        else
+        {
+            paste->folder = entry.folder;
+            // Si el proyecto de origen sigue abierto se usa su carpeta actual (pudo cambiar de nombre).
+            paste->file = is_open(copied_->project_id)
+                ? juce::File(juce::String::fromUTF8(data(copied_->project_id).folder.c_str()))
+                      .getChildFile("audio")
+                      .getChildFile(juce::String::fromUTF8(copied_->source.file_name.c_str()))
+                      .getFullPathName()
+                      .toStdString()
+                : copied_->file;
+        }
+        return paste;
+    }
+
+    void audio_engine::process_paste(prepared_paste& paste)
+    {
+        auto value = paste.copied->clip;
+        std::optional<core::source_info> source;
+        if (paste.source_id.empty())
+        {
+            const juce::File from(juce::String::fromUTF8(paste.file.c_str()));
+            if (!from.existsAsFile())
+                throw engine_error("No se encontró el audio del clip copiado. Vuelve a copiarlo.");
+            const juce::File audio_folder =
+                juce::File(juce::String::fromUTF8(paste.folder.c_str())).getChildFile("audio");
+            if (!audio_folder.createDirectory())
+                throw engine_error("No se pudo crear la carpeta audio del proyecto.");
+            const juce::File copy = free_file(audio_folder, from.getFileNameWithoutExtension(), from.getFileExtension());
+            if (!from.copyFileTo(copy))
+                throw engine_error("No se pudo copiar " + from.getFileName().toStdString() + " al proyecto.");
+            paste.copied_file = copy;
+            source = core::source_info{"", copy.getFileName().toStdString(), paste.copied->source.length,
+                                       paste.copied->source.channels};
+        }
+        else
+            value.source_id = paste.source_id;
+
+        try
+        {
+            auto& job = *paste.edit;
+            job.history.execute(job.model, core::paste_clip{paste.track_id, paste.track_name, paste.timeline_start,
+                                                            std::move(value), std::move(source)});
+            if (paste.source_id.empty())
+            {
+                // La fuente nueva es la última: su audio es el que ya está decodificado en el portapapeles.
+                paste.source_id = job.model.sources().back().id;
+                job.buffers[paste.source_id] = paste.copied->buffer;
+            }
+            process_edit(job);
+        }
+        catch (...)
+        {
+            if (paste.copied_file != juce::File{})
+                paste.copied_file.deleteFile();
+            throw;
+        }
+    }
+
+    const core::project& audio_engine::finish_paste(prepared_paste& paste)
+    {
+        const auto project_id = paste.edit->model.id();
+        try
+        {
+            finish_edit(*paste.edit);
+        }
+        catch (...)
+        {
+            if (paste.copied_file != juce::File{})
+                paste.copied_file.deleteFile();
+            throw;
+        }
+        auto& entry = data(project_id);
+        entry.buffers[paste.source_id] = paste.copied->buffer;
+        if (paste.copied == copied_ && project_id != copied_->project_id)
+            pasted_sources_[project_id] = paste.source_id;
+        return *entry.model;
+    }
+
     void audio_engine::republish(const std::string& project_id)
     {
         if (project_id != active_)

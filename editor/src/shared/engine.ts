@@ -77,6 +77,15 @@ export type EngineCommand =
   | { type: 'move_clip'; clipId: string; trackId: string; timelineStart: number }
   | { type: 'split_clip'; clipId: string; at: number }
 
+/** Dónde pegar el clip copiado. */
+export interface PasteTarget {
+  /** Pista destino; null para ponerlo en una pista nueva llamada `trackName`. */
+  trackId: string | null
+  trackName: string
+  /** Samples, a 48 kHz. */
+  timelineStart: number
+}
+
 export interface EngineProjectState {
   canUndo: boolean
   canRedo: boolean
@@ -159,6 +168,8 @@ export const ENGINE_CHANNELS = {
   closeProject: 'engine:close-project',
   importFile: 'engine:import-file',
   chooseAndImport: 'engine:choose-and-import',
+  copyClip: 'engine:copy-clip',
+  pasteClip: 'engine:paste-clip',
   getPeaks: 'engine:get-peaks',
   setActiveProject: 'engine:set-active-project',
   play: 'engine:play',
@@ -206,6 +217,16 @@ export interface EngineBridge {
   importFile(projectId: string, path: string): Promise<EngineProjectState>
   /** Abre el diálogo para elegir audios y los importa. null si se canceló. */
   chooseAndImport(projectId: string): Promise<EngineProjectState | null>
+  /**
+   * Copia el clip (con su audio y sus ajustes) para pegarlo en este u otro
+   * proyecto. Sigue copiado aunque se cierre su proyecto.
+   */
+  copyClip(projectId: string, clipId: string): Promise<void>
+  /**
+   * Pega el clip copiado. Si su audio es de otro proyecto, se copia a la carpeta
+   * audio/ de este (una sola vez). Se puede deshacer.
+   */
+  pasteClip(projectId: string, target: PasteTarget): Promise<EngineProjectState>
   /** Picos [mín, máx, …] de una fuente, uno por cada `samplesPerPeak` samples. */
   getPeaks(projectId: string, sourceId: string, samplesPerPeak: number): Promise<Float32Array>
   setActiveProject(projectId: string): Promise<TransportState>

@@ -102,6 +102,41 @@ async function main() {
   assert.equal(addon.getProject('p1').canUndo, false)
   assert.equal(addon.getProject('p1').canRedo, false)
 
+  // Copiar un clip (la mitad derecha del corte, con -6 dB) de p1 y pegarlo en p2.
+  assert.equal(addon.hasCopiedClip(), false)
+  const half = addon.getProject('p1').tracks[0].clips[0]
+  const gained = addon.execute('p1', { type: 'set_clip_gain', clipId: half.id, gainDb: -6 })
+  addon.copyClip('p1', half.id)
+  const pasted = await addon.pasteClip('p2', '', 'Pista 1', 24000)
+  const pastedClip = pasted.tracks[0].clips[0]
+  const again = await addon.pasteClip('p2', pasted.tracks[0].id, '', 192000)
+  const undone = addon.undo('p2')
+  const empty = addon.undo('p2')
+  const sameProject = await addon.pasteClip('p1', gained.tracks[0].id, '', 0)
+  let badStart = null
+  try {
+    await addon.pasteClip('p2', '', 'Pista 1', -1)
+  } catch (error) {
+    badStart = error.message
+  }
+  result.paste = {
+    tracks: pasted.tracks.map((t) => t.name),
+    clip: {
+      timelineStart: pastedClip.timelineStart,
+      sourceStart: pastedClip.sourceStart,
+      length: pastedClip.length,
+      gainDb: pastedClip.gainDb
+    },
+    newId: pastedClip.id !== half.id,
+    files: fs.readdirSync(path.join(workDir, 'Segundo.sgproj', 'audio')),
+    canUndo: pasted.canUndo,
+    secondPaste: { clips: again.tracks[0].clips.length, sources: again.sources.length },
+    undone: { clips: undone.tracks[0].clips.length, tracks: empty.tracks.length, sources: empty.sources.length },
+    sameProjectSources: sameProject.sources.length === gained.sources.length,
+    sameProjectClips: sameProject.tracks[0].clips.length,
+    badStart
+  }
+
   // Grabación con la entrada simulada → ¿Suena bien? → Usar / descartar.
   const recordingEvents = []
   addon.onRecording((state) => recordingEvents.push(state))

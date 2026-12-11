@@ -183,6 +183,72 @@ describe('reproducción', () => {
   })
 })
 
+describe('copiar y pegar clips', () => {
+  const press = (key: string): boolean => fireEvent.keyDown(window, { key, ctrlKey: true })
+
+  it('Ctrl+C copia el clip y Ctrl+V lo pega en otro proyecto, en una pista nueva y en el cursor', async () => {
+    const { engine } = await withImportedAudio()
+    // Sin nada copiado, Ctrl+V no hace nada.
+    press('v')
+    expect(engine.pasteClip).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByTestId('clip'))
+    const clipId = engine.projects.get('p1')!.tracks[0].clips[0].id
+    press('c')
+    await act(async () => undefined)
+    expect(engine.copyClip).toHaveBeenCalledWith('p1', clipId)
+
+    fireEvent.click(
+      within(screen.getByRole('tablist', { name: 'Proyectos abiertos' })).getByRole('tab', {
+        name: 'Episodio 2'
+      })
+    )
+    await waitFor(() => expect(engine.setActiveProject).toHaveBeenLastCalledWith('p2'))
+    act(() => engine.emit({ position: 24000 }))
+    press('v')
+
+    const lane = await screen.findByRole('group', { name: 'Pista Pista 1' })
+    expect(within(lane).getByTestId('clip')).toHaveTextContent('entrevista.wav')
+    expect(engine.pasteClip).toHaveBeenCalledWith('p2', {
+      trackId: null,
+      trackName: 'Pista 1',
+      timelineStart: 24000
+    })
+    expect(engine.projects.get('p2')!.sources).toHaveLength(1)
+
+    // Se puede deshacer.
+    press('z')
+    await waitFor(() => expect(screen.queryByTestId('clip')).not.toBeInTheDocument())
+  })
+
+  it('en el mismo proyecto pega en la pista del clip seleccionado', async () => {
+    const { engine } = await withImportedAudio()
+    fireEvent.click(screen.getByTestId('clip'))
+    press('c')
+    await act(async () => undefined)
+
+    act(() => engine.emit({ position: 96000 }))
+    press('v')
+
+    const lane = screen.getByRole('group', { name: 'Pista entrevista.wav' })
+    await waitFor(() => expect(within(lane).getAllByTestId('clip')).toHaveLength(2))
+    expect(engine.pasteClip).toHaveBeenCalledWith('p1', {
+      trackId: engine.projects.get('p1')!.tracks[0].id,
+      trackName: 'Pista 2',
+      timelineStart: 96000
+    })
+    expect(engine.projects.get('p1')!.sources).toHaveLength(1)
+  })
+
+  it('Ctrl+C dentro de un campo de texto no copia el clip', async () => {
+    const { engine } = await withImportedAudio()
+    fireEvent.click(screen.getByTestId('clip'))
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Zoom' }), { key: 'c', ctrlKey: true })
+    await act(async () => undefined)
+    expect(engine.copyClip).not.toHaveBeenCalled()
+  })
+})
+
 describe('edición de la etapa 4', () => {
   it('corta en el cursor y deshace/rehace con botones y teclado', async () => {
     const { engine } = await withImportedAudio()

@@ -96,6 +96,14 @@ namespace soundsgood::core
                              std::int64_t timeline_start, std::int64_t source_start,
                              std::int64_t source_end);
         void remove_clip(const std::string& clip_id);
+        /**
+         * Pega una copia de `value` (un clip de este proyecto o de otro) en la
+         * pista, en `timeline_start`, con un id nuevo y sus mismos ajustes
+         * (volumen, desvanecidos, efectos, velocidad). Con `source`, primero
+         * registra esa fuente (el audio ya copiado a audio/) y el clip la usa.
+         */
+        const clip& paste_clip(const std::string& track_id, std::int64_t timeline_start, clip value,
+                               const source_info* source = nullptr);
         void move_clip(const std::string& clip_id, const std::string& track_id,
                        std::int64_t timeline_start);
         /** Corte en samples absolutos de la línea de tiempo, dentro del clip. */

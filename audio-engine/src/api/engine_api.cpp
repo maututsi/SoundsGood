@@ -171,6 +171,26 @@ namespace soundsgood::api
         return project(id);
     }
 
+    void engine::copy_clip(const std::string& project_id, const std::string& clip_id)
+    {
+        impl_->copy_clip(project_id, clip_id);
+    }
+
+    bool engine::has_copied_clip() const { return impl_->has_copied_clip(); }
+
+    paste_handle engine::begin_paste(const std::string& project_id, const std::string& track_id,
+                                     const std::string& track_name, std::int64_t timeline_start)
+    {
+        return impl_->begin_paste(project_id, track_id, track_name, timeline_start);
+    }
+
+    void engine::process_paste(const paste_handle& paste) { audio::audio_engine::process_paste(*paste); }
+
+    project_state engine::finish_paste(const paste_handle& paste)
+    {
+        return project(impl_->finish_paste(*paste).id());
+    }
+
     std::string engine::project_folder(const std::string& project_id) const
     {
         return impl_->project_folder(project_id);

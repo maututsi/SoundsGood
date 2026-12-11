@@ -6,6 +6,7 @@ import {
   THUMBNAIL_PEAKS,
   type EngineCommand,
   type EngineProjectState,
+  type PasteTarget,
   type PreviewState,
   type RecordingInput,
   type SaveOptions,
@@ -45,6 +46,8 @@ export interface EngineController {
   saveAll(): Promise<void>
   importFile(projectId: string, path: string): Promise<EngineProjectState>
   chooseAndImport(projectId: string): Promise<EngineProjectState | null>
+  copyClip(projectId: string, clipId: string): Promise<void>
+  pasteClip(projectId: string, target: PasteTarget): Promise<EngineProjectState>
   getPeaks(projectId: string, sourceId: string, samplesPerPeak: number): Promise<Float32Array>
   setActiveProject(projectId: string): Promise<TransportState>
   play(): TransportState
@@ -183,6 +186,23 @@ export function createEngineController(deps: EngineControllerDeps): EngineContro
     },
 
     importFile: importOne,
+
+    async copyClip(projectId, clipId) {
+      // Se copia el clip como queda después de las ediciones pendientes.
+      await waitForEdits(projectId)
+      await open(projectId)
+      deps.addon().copyClip(projectId, clipId)
+    },
+    pasteClip(projectId, target) {
+      return queueEdit(projectId, async () => {
+        await open(projectId)
+        const state = await deps
+          .addon()
+          .pasteClip(projectId, target.trackId ?? '', target.trackName, target.timelineStart)
+        await deps.projects.updateDuration(projectId, state.length / state.sampleRate)
+        return state
+      })
+    },
 
     async chooseAndImport(projectId) {
       const paths = await deps.chooseAudioFiles()
