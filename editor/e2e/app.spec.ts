@@ -754,41 +754,51 @@ test('exportar: Compartir tu audio guarda la mezcla en WAV, FLAC y OGG sin pisar
   await importFromComputer([wav])
   await expect(window.getByTestId('clip')).toHaveCount(1)
 
-  await window.getByRole('button', { name: 'Exportar', exact: true }).click()
-  await expect(heading('Compartir tu audio')).toBeVisible()
-  await expect(window.getByText('Documentos > SoundsGood')).toBeVisible()
-  await expect(window.getByTestId('size-recommended')).toHaveText(/≈ \d/)
-  await window.getByLabel('Nombre del archivo').fill('Mi mezcla')
-
-  const exportNow = window.getByRole('button', { name: 'Exportar ahora' })
-  const status = window.getByRole('complementary', { name: 'Resumen' }).getByRole('status')
   const saveFolder = join(sandbox.documents, 'SoundsGood')
+  /** Abre Compartir tu audio, exporta y, desde el modal de "¡Listo!", regresa al editor. */
+  async function exportAs(
+    expected: string,
+    options: { format?: string; folder?: string; screenshot?: boolean } = {}
+  ): Promise<void> {
+    await window.getByRole('button', { name: 'Exportar', exact: true }).click()
+    await expect(heading('Compartir tu audio')).toBeVisible()
+    await expect(window.getByText('Documentos > SoundsGood')).toBeVisible()
+    await expect(window.getByTestId('size-recommended')).toHaveText(/≈ \d/)
+    await window.getByLabel('Nombre del archivo').fill('Mi mezcla')
+    if (options.folder) {
+      await mockOpenDialog([options.folder])
+      await window.getByRole('button', { name: 'Cambiar' }).click()
+      await expect(window.getByText(options.folder)).toBeVisible()
+    }
+    if (options.format)
+      await window.getByRole('combobox', { name: 'Formato de salida' }).selectOption(options.format)
+    await window.getByRole('button', { name: 'Exportar ahora' }).click()
+
+    const done = window.getByRole('dialog', { name: '¡Listo!' })
+    await expect(done.getByRole('status')).toContainText(`Se guardó ${expected}`)
+    if (options.screenshot) await window.screenshot({ path: 'test-results/exportar-etapa8.png' })
+    await done.getByRole('button', { name: 'Volver al editor' }).click()
+    await expect(window.getByRole('dialog')).toHaveCount(0)
+    await expect(window.getByTestId('clip')).toHaveCount(1)
+  }
 
   // WAV Recomendada: 24 bits estéreo, 3 s.
-  await exportNow.click()
-  await expect(status).toContainText('Listo: se guardó Mi mezcla.wav')
+  await exportAs('Mi mezcla.wav', { screenshot: true })
   const first = readFileSync(join(saveFolder, 'Mi mezcla.wav'))
   expect(first.subarray(0, 4).toString('ascii')).toBe('RIFF')
   expect(Math.abs(first.length - 44 - 3 * 48000 * 2 * 3)).toBeLessThan(100)
-  await window.screenshot({ path: 'test-results/exportar-etapa8.png' })
 
   // Con el mismo nombre otra vez: no pisa el anterior.
-  await exportNow.click()
-  await expect(status).toContainText('Mi mezcla (2).wav')
+  await exportAs('Mi mezcla (2).wav')
   expect(existsSync(join(saveFolder, 'Mi mezcla.wav'))).toBe(true)
 
   // FLAC y OGG en otra carpeta (que todavía no existe).
   const other = join(sandbox.userData, '..', 'Exportados')
-  await mockOpenDialog([other])
-  await window.getByRole('button', { name: 'Cambiar' }).click()
-  await expect(window.getByText(other)).toBeVisible()
   for (const [format, signature] of [
     ['flac', 'fLaC'],
     ['ogg', 'OggS']
   ]) {
-    await window.getByRole('combobox', { name: 'Formato de salida' }).selectOption(format)
-    await exportNow.click()
-    await expect(status).toContainText(`Mi mezcla.${format}`)
+    await exportAs(`Mi mezcla.${format}`, { format, folder: other })
     const file = readFileSync(join(other, `Mi mezcla.${format}`))
     expect(file.subarray(0, 4).toString('ascii')).toBe(signature)
   }

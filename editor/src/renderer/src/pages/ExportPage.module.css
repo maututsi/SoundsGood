@@ -296,6 +296,24 @@
   overflow-wrap: anywhere;
 }
 
+.doneBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+
+.doneFile {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.doneActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
 .error {
   margin: var(--space-4) 0 0;
   color: var(--color-danger);
