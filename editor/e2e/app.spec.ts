@@ -249,6 +249,21 @@ test('importar un audio lo muestra en la línea de tiempo y se puede reproducir'
     existsSync(join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'audio', 'entrevista.wav'))
   ).toBe(true)
 
+  // El carril de la pista se ve (fondo y borde) y va de lado a lado; el clip queda dentro, con aire arriba y abajo.
+  const lane = await track.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { background: style.backgroundColor, border: style.boxShadow }
+  })
+  expect(lane.background).not.toBe('rgba(0, 0, 0, 0)')
+  expect(lane.border).toContain('inset')
+  const laneBox = (await track.boundingBox())!
+  const clipBox = (await track.getByTestId('clip').boundingBox())!
+  const rulerBox = (await window.getByTestId('ruler').boundingBox())!
+  expect(laneBox.width).toBeGreaterThan(clipBox.width * 2)
+  expect(laneBox.x + laneBox.width).toBeCloseTo(rulerBox.x + rulerBox.width, 0)
+  expect(clipBox.y).toBeGreaterThan(laneBox.y)
+  expect(clipBox.y + clipBox.height).toBeLessThan(laneBox.y + laneBox.height)
+
   // El motor real avanza el cursor con la salida virtual.
   const position = window.getByTestId('transport-position')
   await expect(position).toHaveText('0:00')
@@ -418,6 +433,11 @@ test('elegir sonidos: escuchar la Biblioteca y usar varios', async () => {
   await window.getByRole('button', { name: 'Elige un sonido' }).click()
   const chooser = window.getByRole('dialog', { name: 'Elegir sonidos' })
   await expect(chooser.getByRole('region', { name: 'Efectos' })).toBeVisible()
+
+  // La barra de arriba cabe en el modal: "Tus audios" no pasa del margen derecho (donde acaba "Usar").
+  const mine = await chooser.getByRole('radio', { name: 'Tus audios' }).boundingBox()
+  const use = await chooser.getByRole('button', { name: 'Usar' }).boundingBox()
+  expect(mine!.x + mine!.width).toBeLessThanOrEqual(use!.x + use!.width + 1)
 
   // ▶ baja el audio del servidor y suena en el motor real; al terminar (1.5 s) regresa a ▶.
   await chooser.getByRole('button', { name: 'Escuchar Campanita' }).click()

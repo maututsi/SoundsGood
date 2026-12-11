@@ -43,6 +43,19 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('la ✕ solo sale con closeButton, cierra como Escape y se puede desactivar', () => {
+    const onClose = vi.fn()
+    const { rerender } = render(<Modal open onClose={onClose} title="Grabar audio" />)
+    expect(screen.queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument()
+
+    rerender(<Modal open onClose={onClose} title="Grabar audio" closeButton />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    rerender(<Modal open onClose={onClose} title="Grabar audio" closeButton closeDisabled />)
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeDisabled()
+  })
+
   it('regresa el foco al botón que lo abrió', () => {
     function Example(): React.JSX.Element {
       const [open, setOpen] = useState(false)
