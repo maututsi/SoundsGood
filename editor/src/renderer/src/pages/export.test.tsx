@@ -33,6 +33,7 @@ const summary = (): HTMLElement => screen.getByRole('complementary', { name: 'Re
 const row = (name: string): string =>
   within(summary()).getByText(name).closest('div')!.querySelector('dd')!.textContent ?? ''
 const exportNow = (): HTMLElement => screen.getByRole('button', { name: 'Exportar ahora' })
+const doneDialog = (): HTMLElement => screen.getByRole('dialog', { name: '¡Listo!' })
 
 describe('Compartir tu audio', () => {
   it('Exportar abre la pantalla con el nombre del proyecto, la carpeta de guardado y el resumen', async () => {
@@ -98,8 +99,10 @@ describe('Compartir tu audio', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Ligera/ }))
     fireEvent.click(exportNow())
 
-    const done = await within(summary()).findByRole('status')
-    expect(done).toHaveTextContent('Listo: se guardó Mi mezcla.wav (384 KB).')
+    // El aviso sale en un modal, ya no debajo del botón.
+    const done = await screen.findByRole('dialog', { name: '¡Listo!' })
+    expect(within(done).getByRole('status')).toHaveTextContent('Se guardó Mi mezcla.wav (384 KB).')
+    expect(within(summary()).queryByRole('status')).not.toBeInTheDocument()
     expect(engine.exportProject).toHaveBeenCalledWith({
       projectId: 'p1',
       fileName: 'Mi mezcla',
@@ -108,8 +111,27 @@ describe('Compartir tu audio', () => {
       quality: 'light'
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Mostrar en la carpeta' }))
+    fireEvent.click(within(done).getByRole('button', { name: 'Mostrar en la carpeta' }))
     expect(engine.showExportedFile).toHaveBeenCalledWith('D:\\Audios\\Mi mezcla.wav')
+
+    // "Volver al editor" cierra el modal y regresa al proyecto.
+    fireEvent.click(within(done).getByRole('button', { name: 'Volver al editor' }))
+    expect(await screen.findByRole('toolbar', { name: 'Pistas y vista' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Compartir tu audio' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['la ✕', () => fireEvent.click(within(doneDialog()).getByRole('button', { name: 'Cerrar' }))],
+    ['Escape', () => fireEvent.keyDown(document, { key: 'Escape' })]
+  ])('cerrar el modal de "¡Listo!" con %s regresa al editor', async (_, close) => {
+    await openExportPage()
+    fireEvent.click(exportNow())
+    await screen.findByRole('dialog', { name: '¡Listo!' })
+
+    close()
+    expect(await screen.findByRole('toolbar', { name: 'Pistas y vista' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('cancelar el diálogo de la carpeta deja la que estaba', async () => {
@@ -201,7 +223,7 @@ describe('Compartir tu audio', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/^No se pudo crear el archivo\.$/)
     expect(exportNow()).toBeEnabled()
     fireEvent.click(exportNow())
-    expect(await within(summary()).findByRole('status')).toHaveTextContent('Listo')
+    expect(await screen.findByRole('dialog', { name: '¡Listo!' })).toBeInTheDocument()
   })
 
   it('sin nombre no deja exportar', async () => {

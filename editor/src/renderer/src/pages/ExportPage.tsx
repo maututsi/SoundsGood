@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, FolderOpen, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import type { EngineProjectState } from '../../../shared/engine'
 import {
@@ -18,6 +18,7 @@ import {
 import { PageHeader } from '../components/layout/PageHeader'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { Modal } from '../components/ui/Modal'
 import { Select } from '../components/ui/Select'
 import { useAppData } from '../data/app-data'
 import { useEngineStatus } from '../data/engine-status'
@@ -50,6 +51,7 @@ function fileNameOf(path: string): string {
 /** "Compartir tu audio": elegir calidad, nombre, carpeta y formato, y exportar la mezcla. */
 export function ExportPage(): React.JSX.Element {
   const { projectId = '' } = useParams()
+  const navigate = useNavigate()
   const { projects } = useAppData()
   const { openProject } = useOpenProjects()
   const engineStatus = useEngineStatus()
@@ -391,22 +393,6 @@ export function ExportPage(): React.JSX.Element {
             </div>
           )}
 
-          {phase.kind === 'done' && (
-            <div className={styles.result} role="status">
-              <p>
-                Listo: se guardó <strong>{fileNameOf(phase.path)}</strong> (
-                {formatSize(phase.bytes)}
-                ).
-              </p>
-              <Button
-                size="sm"
-                icon={<FolderOpen size={16} strokeWidth={1.5} />}
-                onClick={() => void window.engine.showExportedFile(phase.path)}
-              >
-                Mostrar en la carpeta
-              </Button>
-            </div>
-          )}
           {phase.kind === 'canceled' && (
             <p className={styles.result} role="status">
               Se canceló la exportación. No se guardó ningún archivo.
@@ -419,6 +405,34 @@ export function ExportPage(): React.JSX.Element {
           )}
         </Card>
       </div>
+
+      {/* Exportado: el aviso en un modal; al cerrarlo se regresa al editor. */}
+      <Modal
+        open={phase.kind === 'done'}
+        onClose={() => navigate(projectPath(projectId))}
+        title="¡Listo!"
+        description="Tu audio se exportó."
+        closeButton
+      >
+        {phase.kind === 'done' && (
+          <div className={styles.doneBody}>
+            <p className={styles.doneFile} role="status">
+              Se guardó <strong>{fileNameOf(phase.path)}</strong> ({formatSize(phase.bytes)}).
+            </p>
+            <div className={styles.doneActions}>
+              <Button
+                icon={<FolderOpen size={18} strokeWidth={1.5} />}
+                onClick={() => void window.engine.showExportedFile(phase.path)}
+              >
+                Mostrar en la carpeta
+              </Button>
+              <Button variant="gradient" onClick={() => navigate(projectPath(projectId))}>
+                Volver al editor
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </>
   )
 }
