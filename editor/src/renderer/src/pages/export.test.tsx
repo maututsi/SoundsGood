@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { ExportResult } from '../../../shared/export'
 import { renderApp, type RenderAppOptions } from '../test/render-app'
+import { CELEBRATE_MS } from './ExportPage'
 
 /** Importa un audio de 2 s en "Episodio 1" y entra a Exportar desde el proyecto. */
 async function openExportPage(
@@ -150,6 +151,41 @@ describe('Compartir tu audio', () => {
       'Se canceló la exportación. No se guardó ningún archivo.'
     )
     expect(exportNow()).toBeEnabled()
+  })
+
+  it('el botón se llena con el avance, no exporta dos veces y dice "¡Listo!" al terminar', async () => {
+    const { engine } = await openExportPage()
+    let finish!: (result: ExportResult) => void
+    vi.mocked(engine.exportProject).mockImplementationOnce(
+      () =>
+        new Promise<ExportResult>((resolve) => {
+          finish = resolve
+        })
+    )
+
+    const button = exportNow()
+    fireEvent.click(button)
+    await screen.findByRole('progressbar', { name: 'Exportando' })
+    act(() => engine.emitExportProgress({ projectId: 'p1', fraction: 0.4 }))
+    // Es el mismo botón: se llena hasta el 40 % y no se puede volver a presionar.
+    expect(button).toHaveTextContent('Exportando… 40 %')
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button.querySelector('[style*="width"]')).toHaveStyle({ width: '40%' })
+    fireEvent.click(button)
+    expect(engine.exportProject).toHaveBeenCalledTimes(1)
+
+    await act(async () => finish({ status: 'done', path: 'C:\\Docs\\Mezcla.wav', bytes: 1024 }))
+    expect(button).toHaveAccessibleName('¡Listo!')
+    expect(button.querySelector('[style*="width"]')).toHaveStyle({ width: '100%' })
+    fireEvent.click(button)
+    expect(engine.exportProject).toHaveBeenCalledTimes(1)
+
+    // Al rato vuelve a "Exportar ahora", vacío y listo para otra exportación.
+    await waitFor(() => expect(button).toHaveAccessibleName('Exportar ahora'), {
+      timeout: CELEBRATE_MS + 1000
+    })
+    expect(button).not.toHaveAttribute('aria-disabled')
+    expect(button.querySelector('[style*="width"]')).toHaveStyle({ width: '0%' })
   })
 
   it('un error del motor se muestra sin el prefijo de Electron y se puede reintentar', async () => {

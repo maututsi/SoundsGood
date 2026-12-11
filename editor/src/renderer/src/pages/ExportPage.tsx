@@ -1,5 +1,5 @@
-import { ArrowLeft, FolderOpen, Upload } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowLeft, Check, FolderOpen, Upload } from 'lucide-react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Link, useParams } from 'react-router'
 
 import type { EngineProjectState } from '../../../shared/engine'
@@ -22,6 +22,7 @@ import { Select } from '../components/ui/Select'
 import { useAppData } from '../data/app-data'
 import { useEngineStatus } from '../data/engine-status'
 import { useOpenProjects } from '../data/open-projects'
+import { burst, ripple } from '../lib/celebrate'
 import { formatDuration } from '../lib/format'
 import { projectPath } from '../lib/routes'
 import styles from './ExportPage.module.css'
@@ -32,6 +33,9 @@ type Phase =
   | { kind: 'done'; path: string; bytes: number }
   | { kind: 'canceled' }
   | { kind: 'error'; message: string }
+
+/** Cuánto se queda "¡Listo!" en el botón antes de volver a "Exportar ahora". */
+export const CELEBRATE_MS = 2200
 
 function errorMessage(cause: unknown): string {
   const message = cause instanceof Error ? cause.message : String(cause)
@@ -64,6 +68,39 @@ export function ExportPage(): React.JSX.Element {
   )
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const exporting = phase.kind === 'exporting'
+
+  // El botón, como en el anuncio: se llena de color con el avance, dice "¡Listo!"
+  // con un estallido al terminar, y rebota con una onda al presionarlo.
+  const exportButton = useRef<HTMLButtonElement>(null)
+  const [celebrating, setCelebrating] = useState(false)
+  const [press, setPress] = useState<'idle' | 'pressed' | 'released'>('idle')
+  useEffect(() => {
+    if (!celebrating) return
+    const timer = setTimeout(() => setCelebrating(false), CELEBRATE_MS)
+    return () => clearTimeout(timer)
+  }, [celebrating])
+  useEffect(() => {
+    if (press !== 'released') return
+    const timer = setTimeout(() => setPress('idle'), 800)
+    return () => clearTimeout(timer)
+  }, [press])
+  const busy = exporting || celebrating
+
+  function pressExport(event: PointerEvent<HTMLButtonElement>): void {
+    if (event.button !== 0 || busy || !canExport) return
+    setPress('pressed')
+    const button = event.currentTarget
+    ripple(button, event.clientX, event.clientY)
+    const rect = button.getBoundingClientRect()
+    burst(event.clientX, event.clientY, 14, Math.min(110, Math.max(70, rect.width * 0.9)))
+    const release = (): void => {
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', release)
+      setPress('released')
+    }
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
+  }
 
   // Entrar por la ruta también abre la pestaña del proyecto.
   useEffect(() => {
@@ -162,6 +199,11 @@ export function ExportPage(): React.JSX.Element {
           ? { kind: 'done', path: result.path, bytes: result.bytes }
           : { kind: 'canceled' }
       )
+      if (result.status === 'done') {
+        setCelebrating(true)
+        const rect = exportButton.current?.getBoundingClientRect()
+        if (rect) burst(rect.left + rect.width / 2, rect.top + rect.height / 2, 28, 140)
+      }
     } catch (cause) {
       setPhase({ kind: 'error', message: errorMessage(cause) })
     }
@@ -296,36 +338,57 @@ export function ExportPage(): React.JSX.Element {
             </div>
           </dl>
 
-          {exporting ? (
-            <div className={styles.progress}>
-              <div
-                className={styles.bar}
+          <Button
+            ref={exportButton}
+            variant="gradient"
+            size="lg"
+            className={[
+              styles.export,
+              busy && styles.busy,
+              press === 'pressed' && styles.pressed,
+              press === 'released' && styles.released
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            disabled={!canExport && !busy}
+            aria-disabled={busy || undefined}
+            onPointerDown={pressExport}
+            onClick={() => {
+              if (!busy) void startExport()
+            }}
+          >
+            <span
+              className={styles.exportFill}
+              style={{ width: `${(exporting ? phase.fraction : celebrating ? 1 : 0) * 100}%` }}
+              aria-hidden="true"
+            />
+            <span className={styles.exportLabel}>
+              {celebrating ? (
+                <Check size={22} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Upload size={22} strokeWidth={1.5} aria-hidden="true" />
+              )}
+              {exporting
+                ? `Exportando… ${Math.round(phase.fraction * 100)} %`
+                : celebrating
+                  ? '¡Listo!'
+                  : 'Exportar ahora'}
+            </span>
+          </Button>
+          {exporting && (
+            <div className={styles.progressRow}>
+              <span
+                className="visually-hidden"
                 role="progressbar"
                 aria-label="Exportando"
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(phase.fraction * 100)}
-              >
-                <span style={{ width: `${phase.fraction * 100}%` }} />
-              </div>
-              <div className={styles.progressRow}>
-                <span>Exportando… {Math.round(phase.fraction * 100)} %</span>
-                <Button size="sm" variant="link" onClick={() => void window.engine.cancelExport()}>
-                  Cancelar
-                </Button>
-              </div>
+              />
+              <Button size="sm" variant="link" onClick={() => void window.engine.cancelExport()}>
+                Cancelar
+              </Button>
             </div>
-          ) : (
-            <Button
-              variant="gradient"
-              size="lg"
-              className={styles.export}
-              icon={<Upload size={22} strokeWidth={1.5} />}
-              disabled={!canExport}
-              onClick={() => void startExport()}
-            >
-              Exportar ahora
-            </Button>
           )}
 
           {phase.kind === 'done' && (
