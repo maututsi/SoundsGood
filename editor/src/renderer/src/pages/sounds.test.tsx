@@ -14,7 +14,7 @@ const search = (value: string): void => {
 }
 
 describe('Sonidos: Biblioteca', () => {
-  it('muestra las categorías del servidor de 4 en 4 y la flecha pasa de página', async () => {
+  it('muestra las categorías del servidor, 4 sonidos por categoría', async () => {
     const { server } = renderApp({ route: '/sonidos' })
 
     expect(screen.getByText('Cargando la biblioteca…')).toBeInTheDocument()
@@ -23,18 +23,59 @@ describe('Sonidos: Biblioteca', () => {
     expect(within(trending).getAllByRole('listitem')).toHaveLength(4)
     expect(within(trending).getByText('Ambientación')).toBeInTheDocument()
     expect(within(trending).getByText('2:05 • Ernesto León')).toBeInTheDocument()
-
-    fireEvent.click(within(trending).getByRole('button', { name: 'Ver más de En tendencia' }))
-    expect(within(trending).queryByText('Ambientación')).not.toBeInTheDocument()
-    expect(within(trending).getByText('Lluvia suave')).toBeInTheDocument()
+    expect(within(trending).queryByText('Lluvia suave')).not.toBeInTheDocument()
 
     expect(shelf('Música de fondo')).toBeInTheDocument()
+    // La flecha sale en todas, aunque quepan en una página.
     expect(
-      within(shelf('Efectos')).queryByRole('button', { name: /Ver más/ })
-    ).not.toBeInTheDocument()
+      within(shelf('Efectos')).getByRole('button', { name: 'Ver todo en Efectos' })
+    ).toBeInTheDocument()
     expect(
       screen.getByText(/Sonidos de Freesound.org con licencia CC0 o CC BY/)
     ).toBeInTheDocument()
+  })
+
+  it('la flecha abre la categoría sola, con todos sus sonidos, y "Regresar" vuelve a todas', async () => {
+    renderApp({ route: '/sonidos' })
+    const trending = await findShelf('En tendencia')
+
+    fireEvent.click(within(trending).getByRole('button', { name: 'Ver todo en En tendencia' }))
+    const opened = shelf('En tendencia')
+    expect(within(opened).getAllByRole('listitem')).toHaveLength(8)
+    expect(within(opened).getByText('Lluvia suave')).toBeInTheDocument()
+    expect(within(opened).getByText('Suspenso')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Música de fondo' })).not.toBeInTheDocument()
+    // Entra deslizándose desde la derecha y el foco queda en "Regresar".
+    expect(opened.parentElement?.className).toMatch(/slideForward/)
+    const back = screen.getByRole('button', { name: 'Regresar a Explorar audios' })
+    expect(back).toHaveFocus()
+
+    // Se puede escuchar desde aquí.
+    fireEvent.click(within(opened).getByRole('button', { name: 'Escuchar Suspenso' }))
+    expect(await screen.findByRole('button', { name: 'Pausar Suspenso' })).toBeInTheDocument()
+
+    fireEvent.click(back)
+    expect(shelf('Música de fondo')).toBeInTheDocument()
+    expect(within(shelf('En tendencia')).getAllByRole('listitem')).toHaveLength(4)
+    expect(shelf('En tendencia').parentElement?.className).toMatch(/slideBack/)
+    expect(screen.getByRole('button', { name: 'Ver todo en En tendencia' })).toHaveFocus()
+  })
+
+  it('con una categoría abierta, buscar muestra resultados y al borrar vuelve a la categoría', async () => {
+    renderApp({ route: '/sonidos' })
+    fireEvent.click(
+      within(await findShelf('Efectos')).getByRole('button', { name: 'Ver todo en Efectos' })
+    )
+    expect(screen.getByRole('button', { name: 'Regresar a Explorar audios' })).toBeInTheDocument()
+
+    search('lluvia')
+    expect(within(await findShelf('Resultados')).getByText('Lluvia suave')).toBeInTheDocument()
+
+    search('')
+    expect(
+      await screen.findByRole('button', { name: 'Regresar a Explorar audios' })
+    ).toBeInTheDocument()
+    expect(within(shelf('Efectos')).getAllByRole('listitem')).toHaveLength(4)
   })
 
   it('buscar pregunta al servidor (después de dejar de escribir)', async () => {
