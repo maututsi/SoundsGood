@@ -1,12 +1,14 @@
-import { Headphones, LibraryBig } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronLeft, Headphones, LibraryBig } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { PageHeader } from '../components/layout/PageHeader'
-import { SoundShelf } from '../components/sounds/SoundShelf'
+import { shelfHeadingId } from '../components/sounds/shelf-id'
+import { SoundGrid, SoundShelf } from '../components/sounds/SoundShelf'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { DropZone } from '../components/ui/DropZone'
+import { IconButton } from '../components/ui/IconButton'
 import { Modal } from '../components/ui/Modal'
 import { SearchInput } from '../components/ui/SearchInput'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
@@ -17,6 +19,7 @@ import {
   useLibrary,
   useLibrarySearch,
   useMySounds,
+  type SoundGroup,
   type SoundItem
 } from '../data/sounds'
 import { usePreview } from '../engine/usePreview'
@@ -110,7 +113,45 @@ function libraryMenu(sound: SoundItem): MenuItem[] {
     : []
 }
 
-/** La Biblioteca: categorías de Freesound o, si hay texto, la búsqueda. */
+/** Una sección de la Biblioteca completa, con el botón para regresar a todas. */
+function CategoryView({
+  category,
+  onBack,
+  shelfProps
+}: {
+  category: SoundGroup
+  onBack: () => void
+  shelfProps: ShelfProps
+}): React.JSX.Element {
+  const headingId = shelfHeadingId(category.title)
+  return (
+    <section aria-labelledby={headingId}>
+      <div className={styles.categoryHeader}>
+        <IconButton
+          variant="orb"
+          label="Regresar a Explorar audios"
+          icon={<ChevronLeft size={22} />}
+          onClick={onBack}
+          autoFocus
+        />
+        <h3 id={headingId} className={styles.categoryTitle}>
+          {category.title}
+        </h3>
+      </div>
+      {category.sounds.length === 0 ? (
+        <p className={styles.status}>Nada por aquí…</p>
+      ) : (
+        <SoundGrid sounds={category.sounds} menuItems={libraryMenu} {...shelfProps} />
+      )}
+    </section>
+  )
+}
+
+/**
+ * La Biblioteca: categorías de Freesound o, si hay texto, la búsqueda. La
+ * flecha de una categoría la abre sola; entra desde la derecha y, al regresar,
+ * las categorías entran desde la izquierda.
+ */
 function Library({
   query,
   shelfProps
@@ -121,6 +162,18 @@ function Library({
   const library = useLibrary()
   const search = useLibrarySearch(query)
   const text = query.trim()
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [direction, setDirection] = useState<'forward' | 'back' | null>(null)
+  /** Al regresar, el foco vuelve a la flecha de la categoría que estaba abierta. */
+  const returnTo = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (openId !== null || returnTo.current === null) return
+    document
+      .querySelector<HTMLElement>(`[data-shelf-open="${CSS.escape(returnTo.current)}"]`)
+      ?.focus()
+    returnTo.current = null
+  }, [openId])
 
   if (text) {
     if (search.error) return <Status error>{search.error}</Status>
@@ -145,17 +198,45 @@ function Library({
       </div>
     )
   if (!library.data) return <Status>Cargando la biblioteca…</Status>
+
+  const opened = library.data.find((category) => category.id === openId)
+  const slide =
+    direction === 'forward'
+      ? styles.slideForward
+      : direction === 'back'
+        ? styles.slideBack
+        : undefined
   return (
     <>
-      {library.data.map((category) => (
-        <SoundShelf
-          key={category.id}
-          title={category.title}
-          sounds={category.sounds}
-          menuItems={libraryMenu}
-          {...shelfProps}
-        />
-      ))}
+      <div className={styles.viewport}>
+        <div key={opened?.id ?? 'todas'} className={slide}>
+          {opened ? (
+            <CategoryView
+              category={opened}
+              shelfProps={shelfProps}
+              onBack={() => {
+                returnTo.current = opened.title
+                setDirection('back')
+                setOpenId(null)
+              }}
+            />
+          ) : (
+            library.data.map((category) => (
+              <SoundShelf
+                key={category.id}
+                title={category.title}
+                sounds={category.sounds}
+                menuItems={libraryMenu}
+                onOpen={() => {
+                  setDirection('forward')
+                  setOpenId(category.id)
+                }}
+                {...shelfProps}
+              />
+            ))
+          )}
+        </div>
+      </div>
       <p className={styles.credit}>Sonidos de Freesound.org con licencia CC0 o CC BY.</p>
     </>
   )
