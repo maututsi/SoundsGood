@@ -284,6 +284,7 @@ export function ProjectPage(): React.JSX.Element {
 
         <DropZone
           size={hasTracks ? 'md' : 'lg'}
+          className={hasTracks ? styles.dropBelowTracks : undefined}
           text={
             engine.importing ? 'Importando…' : 'Arrastra un audio aquí para sumarlo como pista o'
           }
