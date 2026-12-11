@@ -18,7 +18,7 @@ import type {
   UserSoundsResponse
 } from './contract.ts'
 import { badRequest, HttpError, unauthorized } from './errors.ts'
-import { createCatalog } from './library/catalog.ts'
+import { createCatalog, type Catalog } from './library/catalog.ts'
 import type { Freesound } from './library/freesound.ts'
 import { createUserSounds } from './sounds/user-sounds.ts'
 import type { ObjectStorage, StoredObject } from './storage/storage.ts'
@@ -27,6 +27,8 @@ export interface AppDeps {
   pool: pg.Pool
   storage: ObjectStorage
   freesound: Freesound
+  /** Otra fuente para la Biblioteca (la local, cuando no hay clave de Freesound). */
+  library?: Catalog
   maxUploadBytes?: number
   logger?: boolean
 }
@@ -66,7 +68,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const maxUploadBytes = deps.maxUploadBytes ?? 100 * 1024 * 1024
   const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 1024 * 1024 })
   const accounts: Accounts = createAccounts(deps.pool)
-  const catalog = createCatalog({ freesound: deps.freesound, storage: deps.storage })
+  const catalog =
+    deps.library ?? createCatalog({ freesound: deps.freesound, storage: deps.storage })
   const sounds = createUserSounds(deps.pool, deps.storage)
 
   await app.register(multipart, { limits: { fileSize: maxUploadBytes, files: 1, fields: 5 } })
