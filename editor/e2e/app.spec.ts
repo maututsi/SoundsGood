@@ -263,6 +263,12 @@ test('importar un audio lo muestra en la línea de tiempo y se puede reproducir'
   expect(laneBox.x + laneBox.width).toBeCloseTo(rulerBox.x + rulerBox.width, 0)
   expect(clipBox.y).toBeGreaterThan(laneBox.y)
   expect(clipBox.y + clipBox.height).toBeLessThan(laneBox.y + laneBox.height)
+  // Debajo de la última pista hay aire antes de la zona "Arrastra un audio aquí…".
+  const dropBox = (await window
+    .getByText('Arrastra un audio aquí para sumarlo como pista o')
+    .locator('xpath=../..')
+    .boundingBox())!
+  expect(dropBox.y - (laneBox.y + laneBox.height)).toBeGreaterThanOrEqual(40)
 
   // El motor real avanza el cursor con la salida virtual.
   const position = window.getByTestId('transport-position')

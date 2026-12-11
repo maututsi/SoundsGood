@@ -14,6 +14,7 @@ export interface DropZoneProps {
   onFiles?: (files: File[]) => void
   /** Etiqueta de la zona para lectores de pantalla. */
   label?: string
+  className?: string
 }
 
 /** Zona punteada para arrastrar audios. */
@@ -23,11 +24,12 @@ export function DropZone({
   children,
   size = 'md',
   onFiles,
-  label
+  label,
+  className
 }: DropZoneProps): React.JSX.Element {
   return (
     <div
-      className={[styles.zone, styles[size]].join(' ')}
+      className={[styles.zone, styles[size], className].filter(Boolean).join(' ')}
       role={label ? 'region' : undefined}
       aria-label={label}
       onDragOver={onFiles ? (event) => event.preventDefault() : undefined}

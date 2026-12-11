@@ -20,6 +20,11 @@
   background: var(--color-record);
 }
 
+/* Separación entre la última pista y la zona para arrastrar audios. */
+.dropBelowTracks {
+  margin-top: var(--space-8);
+}
+
 .missing {
   color: var(--color-text-secondary);
 }
