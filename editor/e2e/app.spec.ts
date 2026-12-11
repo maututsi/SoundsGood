@@ -269,7 +269,13 @@ test('edición: cortar, deshacer, rehacer, silenciar y borrar', async () => {
   writeWav(wav, 3)
   await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
   await importFromComputer([wav])
+  const background = (): Promise<string> =>
+    window.getByTestId('clip').evaluate((element) => getComputedStyle(element).backgroundImage)
+  expect(await background()).toBe('none')
   await window.getByTestId('clip').click()
+  // Seleccionado: el degradado de la miniatura de un proyecto con el cursor encima.
+  await expect(window.getByTestId('clip')).toHaveAttribute('aria-pressed', 'true')
+  expect(await background()).toContain('linear-gradient')
   await window.evaluate(() =>
     (globalThis as unknown as { engine: { seek(seconds: number): Promise<unknown> } }).engine.seek(
       1

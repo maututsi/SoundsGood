@@ -116,9 +116,11 @@
   overflow-x: auto;
   min-width: 0;
 }
+/* Seleccionado: el mismo degradado que la miniatura de un proyecto con el cursor encima. */
 .clip[aria-pressed='true'] {
   outline: 2px solid var(--color-wave);
   outline-offset: -2px;
+  background: var(--gradient-soft);
 }
 .clip {
   cursor: grab;
