@@ -1,5 +1,5 @@
 import { FileOutput, Redo2, Undo2, X } from 'lucide-react'
-import { useEffect, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { Timeline } from '../components/editor/Timeline'
@@ -14,11 +14,20 @@ import { Card } from '../components/ui/Card'
 import { DropZone } from '../components/ui/DropZone'
 import { IconButton } from '../components/ui/IconButton'
 import { useAppData } from '../data/app-data'
+import { useClipClipboard } from '../data/clip-clipboard'
 import { useEngineStatus } from '../data/engine-status'
 import { useOpenProjects } from '../data/open-projects'
 import { useProjectEngine } from '../engine/useProjectEngine'
 import { exportPath } from '../lib/routes'
 import styles from './ProjectPage.module.css'
+
+/** Si el foco está en un campo de texto (ahí los atajos de teclado son los del campo). */
+function isTextField(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  )
+}
 
 /** Si el foco está en algo donde Espacio ya hace algo (escribir, presionar un botón). */
 function isInteractive(target: EventTarget | null): boolean {
@@ -53,12 +62,7 @@ export function ProjectPage(): React.JSX.Element {
   const { undo, redo, save } = engine
   useEffect(() => {
     const handle = (event: KeyboardEvent): void => {
-      const target = event.target
-      if (
-        target instanceof HTMLElement &&
-        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-      )
-        return
+      if (isTextField(event.target)) return
       if (!(event.ctrlKey || event.metaKey) || event.repeat) return
       const key = event.key.toLowerCase()
       if (key === 's') {
@@ -75,6 +79,41 @@ export function ProjectPage(): React.JSX.Element {
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [undo, redo, save])
+
+  // Ctrl+C copia el clip seleccionado; Ctrl+V lo pega en este u otro proyecto,
+  // en el cursor, en la pista del clip seleccionado (o la primera, o una nueva).
+  const { copied, setCopied } = useClipClipboard()
+  const clipboard = useRef({ engine, selectedClip, copied, setCopied, projectId, dialog })
+  useEffect(() => {
+    clipboard.current = { engine, selectedClip, copied, setCopied, projectId, dialog }
+  })
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent): void {
+      if (!(event.ctrlKey || event.metaKey) || event.repeat || isTextField(event.target)) return
+      const key = event.key.toLowerCase()
+      if (key !== 'c' && key !== 'v') return
+      const { engine, selectedClip, copied, setCopied, projectId, dialog } = clipboard.current
+      if (dialog !== null || !engine.project || engine.importing || engine.processing) return
+      if (key === 'c') {
+        if (!selectedClip) return
+        event.preventDefault()
+        const clipId = selectedClip.id
+        void engine.copyClip(clipId).then((ok) => ok && setCopied({ projectId, clipId }))
+        return
+      }
+      if (!copied) return
+      event.preventDefault()
+      const tracks = engine.project.tracks
+      const track = tracks.find((t) => t.clips.some((c) => c.id === selectedClip?.id)) ?? tracks[0]
+      engine.pasteClip({
+        trackId: track?.id ?? null,
+        trackName: 'Pista ' + (tracks.length + 1),
+        timelineStart: engine.transport?.position ?? 0
+      })
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   // Entrar a un proyecto por su ruta también lo abre en una pestaña.
   useEffect(() => {

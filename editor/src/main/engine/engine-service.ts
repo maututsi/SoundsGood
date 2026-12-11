@@ -41,6 +41,15 @@ export interface EngineAddon {
   cancelExport(): boolean
   estimateExport(projectId: string, format: ExportFormat): Promise<ExportSizes>
   importFile(projectId: string, path: string): Promise<EngineProjectState>
+  copyClip(projectId: string, clipId: string): void
+  hasCopiedClip(): boolean
+  /** `trackId` vacío: el clip va en una pista nueva llamada `trackName`. */
+  pasteClip(
+    projectId: string,
+    trackId: string,
+    trackName: string,
+    timelineStart: number
+  ): Promise<EngineProjectState>
   getPeaks(projectId: string, sourceId: string, samplesPerPeak: number): Promise<Float32Array>
   setActiveProject(projectId: string): TransportState
   play(): TransportState

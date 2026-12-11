@@ -412,6 +412,38 @@ it('un fallo de edición no bloquea la siguiente edición en cola', async () => 
   expect(await second).toEqual(state(48000))
 })
 
+it('copiar espera la edición pendiente; pegar va en la cola y guarda la nueva duración', async () => {
+  const { addon, projects, controller } = setup()
+  let finish!: (value: EngineProjectState) => void
+  addon.executeAsync = vi.fn(
+    () =>
+      new Promise<EngineProjectState>((resolve) => {
+        finish = resolve
+      })
+  )
+  addon.copyClip = vi.fn()
+  addon.pasteClip = vi.fn(async () => state(144000, 2))
+  const editing = controller.execute('p1', { type: 'set_clip_gain', clipId: 'c1', gainDb: -6 })
+  await vi.waitFor(() => expect(addon.executeAsync).toHaveBeenCalledOnce())
+  const copying = controller.copyClip('p1', 'c1')
+  await Promise.resolve()
+  expect(addon.copyClip).not.toHaveBeenCalled()
+  finish(state(96000))
+  await Promise.all([editing, copying])
+  expect(addon.copyClip).toHaveBeenCalledWith('p1', 'c1')
+
+  const pasted = await controller.pasteClip('p2', {
+    trackId: null,
+    trackName: 'Pista 1',
+    timelineStart: 4800
+  })
+  expect(addon.pasteClip).toHaveBeenCalledWith('p2', '', 'Pista 1', 4800)
+  expect(projects.updateDuration).toHaveBeenLastCalledWith('p2', 3)
+  expect(pasted.tracks).toHaveLength(2)
+  await controller.pasteClip('p2', { trackId: 't0', trackName: 'Pista 3', timelineStart: 0 })
+  expect(addon.pasteClip).toHaveBeenLastCalledWith('p2', 't0', 'Pista 3', 0)
+})
+
 describe('engine controller: exportar', () => {
   const request = {
     projectId: 'p1',

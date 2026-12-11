@@ -4,6 +4,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router'
 import { AppLayout } from './components/layout/AppLayout'
 import { AccountProvider } from './data/AccountContext'
 import { AppDataProvider } from './data/AppDataContext'
+import { ClipClipboardProvider } from './data/ClipClipboardContext'
 import { createIpcBackend, type DataBackend } from './data/backend'
 import { EngineStatusProvider } from './data/EngineStatusContext'
 import { OpenProjectsProvider } from './data/OpenProjectsContext'
@@ -50,7 +51,7 @@ export function AppProviders({
       <AccountProvider>
         <AppDataProvider backend={backend} initialData={initialData}>
           <OpenProjectsProvider initialProjectIds={initialOpenProjectIds}>
-            {children}
+            <ClipClipboardProvider>{children}</ClipClipboardProvider>
           </OpenProjectsProvider>
         </AppDataProvider>
       </AccountProvider>

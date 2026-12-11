@@ -51,6 +51,33 @@ namespace soundsgood::audio
         std::shared_ptr<const int> identity;
     };
 
+    /** Clip copiado (Ctrl+C), con lo necesario para pegarlo en cualquier proyecto. */
+    struct copied_clip
+    {
+        std::string project_id;
+        core::clip clip;
+        core::source_info source;
+        /** Archivo de la fuente al copiar (por si el proyecto de origen ya se cerró). */
+        std::string file;
+        std::shared_ptr<const juce::AudioBuffer<float>> buffer;
+    };
+
+    /** Un pegado en curso: se prepara en el hilo principal y se procesa en uno de trabajo. */
+    struct prepared_paste
+    {
+        std::shared_ptr<const copied_clip> copied;
+        /** Pista destino; vacía si el clip va en una pista nueva llamada `track_name`. */
+        std::string track_id, track_name;
+        std::int64_t timeline_start = 0;
+        /** Fuente del proyecto que ya tiene ese audio; vacía si hay que copiarlo a audio/. */
+        std::string source_id;
+        /** Carpeta del proyecto destino y archivo que se copia a su audio/. */
+        std::string folder, file;
+        /** Lo que se copió a audio/ (se borra si el pegado falla). */
+        juce::File copied_file;
+        std::shared_ptr<prepared_edit> edit;
+    };
+
     /** Una grabación terminada que todavía no se usa ni se descarta. */
     struct take
     {
@@ -145,6 +172,22 @@ namespace soundsgood::audio
         const core::project& undo(const std::string& id);
         const core::project& redo(const std::string& id);
         const core::command_history& history(const std::string& id) const { return data(id).history; }
+
+        // Copiar y pegar clips ---------------------------------------------
+
+        /** Copia el clip (con su audio decodificado) para pegarlo en este u otro proyecto. */
+        void copy_clip(const std::string& project_id, const std::string& clip_id);
+        bool has_copied_clip() const { return copied_ != nullptr; }
+        /**
+         * Empieza a pegar el clip copiado en `track_id` (vacío: en una pista nueva
+         * llamada `track_name`), en `timeline_start`. Decide si el proyecto ya tiene
+         * su audio o hay que copiarlo a audio/.
+         */
+        std::shared_ptr<prepared_paste> begin_paste(const std::string& project_id, const std::string& track_id,
+                                                    const std::string& track_name, std::int64_t timeline_start);
+        /** Copia el audio (si hace falta), aplica el comando y compila la mezcla. Cualquier hilo. */
+        static void process_paste(prepared_paste& paste);
+        const core::project& finish_paste(prepared_paste& paste);
         transport& playback() { return transport_; }
         const transport& playback() const { return transport_; }
 
@@ -200,6 +243,10 @@ namespace soundsgood::audio
 
         std::map<std::string, open_project_data> projects_;
         std::string active_;
+
+        std::shared_ptr<const copied_clip> copied_;
+        /** Fuente que se creó al pegar el clip copiado en cada proyecto (para no copiar el audio otra vez). */
+        std::map<std::string, std::string> pasted_sources_;
         transport transport_;
         preview_player preview_;
         output_mixer mixer_{transport_, preview_};

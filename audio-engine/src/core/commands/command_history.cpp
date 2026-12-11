@@ -29,6 +29,11 @@ namespace soundsgood::core
             else if constexpr (std::is_same_v<T, move_clip>)
                 candidate.move_clip(op.clip_id, op.track_id, op.timeline_start);
             else if constexpr (std::is_same_v<T, split_clip>) candidate.split_clip(op.clip_id, op.at);
+            else if constexpr (std::is_same_v<T, paste_clip>)
+            {
+                const auto track_id = op.track_id.empty() ? candidate.add_track(op.track_name).id : op.track_id;
+                candidate.paste_clip(track_id, op.timeline_start, op.value, op.source ? &*op.source : nullptr);
+            }
         }, operation_);
         before_ = value;
         after_ = candidate;

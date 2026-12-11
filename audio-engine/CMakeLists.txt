@@ -239,6 +239,7 @@ if(SOUNDSGOOD_BUILD_TESTS)
         tests/cpp/exporter_tests.cpp
         tests/cpp/graph_exchange_tests.cpp
         tests/cpp/import_tests.cpp
+        tests/cpp/paste_clip_tests.cpp
         tests/cpp/preview_player_tests.cpp
         tests/cpp/project_model_tests.cpp
         tests/cpp/project_persistence_tests.cpp
