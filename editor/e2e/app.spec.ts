@@ -413,6 +413,11 @@ test('elegir sonidos: escuchar la Biblioteca y usar varios', async () => {
   const chooser = window.getByRole('dialog', { name: 'Elegir sonidos' })
   await expect(chooser.getByRole('region', { name: 'Efectos' })).toBeVisible()
 
+  // La barra de arriba cabe en el modal: "Tus audios" no pasa del margen derecho (donde acaba "Usar").
+  const mine = await chooser.getByRole('radio', { name: 'Tus audios' }).boundingBox()
+  const use = await chooser.getByRole('button', { name: 'Usar' }).boundingBox()
+  expect(mine!.x + mine!.width).toBeLessThanOrEqual(use!.x + use!.width + 1)
+
   // ▶ baja el audio del servidor y suena en el motor real; al terminar (1.5 s) regresa a ▶.
   await chooser.getByRole('button', { name: 'Escuchar Campanita' }).click()
   await expect(chooser.getByRole('button', { name: 'Pausar Campanita' })).toBeVisible()

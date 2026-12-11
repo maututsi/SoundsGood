@@ -1,5 +1,8 @@
+import { X } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+
+import { IconButton } from './IconButton'
 
 import styles from './Modal.module.css'
 
@@ -16,12 +19,16 @@ export interface ModalProps {
   initialFocusRef?: RefObject<HTMLElement | null>
   /** Cerrar al hacer clic fuera (no conviene mientras se graba). Escape siempre cierra. */
   closeOnOutsideClick?: boolean
+  /** Mostrar la ✕ arriba a la derecha, que cierra como Escape. */
+  closeButton?: boolean
+  /** Desactivar la ✕ (p. ej. mientras se guarda la grabación). */
+  closeDisabled?: boolean
   children?: ReactNode
 }
 
 /**
- * Ventana modal con el fondo desenfocado. Se cierra con Escape o al hacer clic
- * fuera, y al cerrarse regresa el foco a donde estaba.
+ * Ventana modal con el fondo desenfocado. Se cierra con Escape, al hacer clic
+ * fuera o con la ✕ (closeButton), y al cerrarse regresa el foco a donde estaba.
  */
 export function Modal({
   open,
@@ -32,6 +39,8 @@ export function Modal({
   centered = false,
   initialFocusRef,
   closeOnOutsideClick = true,
+  closeButton = false,
+  closeDisabled = false,
   children
 }: ModalProps): React.JSX.Element | null {
   const titleId = useId()
@@ -83,6 +92,16 @@ export function Modal({
           .filter(Boolean)
           .join(' ')}
       >
+        {closeButton && (
+          <IconButton
+            variant="ghost"
+            label="Cerrar"
+            icon={<X size={22} strokeWidth={1.75} />}
+            className={styles.close}
+            disabled={closeDisabled}
+            onClick={onClose}
+          />
+        )}
         <h2 id={titleId} className={styles.title}>
           {title}
         </h2>

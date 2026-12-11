@@ -156,6 +156,8 @@ function RecordFlow({ onClose, onUse }: Omit<RecordDialogProps, 'open'>): React.
       description={texts.description}
       centered
       closeOnOutsideClick={phase === 'ready'}
+      closeButton
+      closeDisabled={phase === 'saving' || busy}
       initialFocusRef={orbRef}
     >
       {!reviewing ? (
