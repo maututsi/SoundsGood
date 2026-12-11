@@ -1,4 +1,4 @@
-import { FileOutput, Redo2, Undo2, X } from 'lucide-react'
+import { FileOutput, Redo2, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
@@ -19,6 +19,7 @@ import { useEngineStatus } from '../data/engine-status'
 import { useOpenProjects } from '../data/open-projects'
 import { useProjectEngine } from '../engine/useProjectEngine'
 import { exportPath } from '../lib/routes'
+import { stepZoom, ZOOM_LEVELS } from '../lib/timeline'
 import styles from './ProjectPage.module.css'
 
 /** Si el foco está en un campo de texto (ahí los atajos de teclado son los del campo). */
@@ -325,18 +326,22 @@ export function ProjectPage(): React.JSX.Element {
           >
             Borrar clip
           </Button>
-          <label className={styles.zoom}>
-            Zoom
-            <input
-              aria-label="Zoom"
-              type="range"
-              min="1"
-              max="8"
-              step="0.5"
-              value={zoom}
-              onChange={(event) => setZoom(Number(event.target.value))}
+          <div className={styles.zoom} role="group" aria-label="Zoom">
+            <IconButton
+              label="Alejar"
+              icon={<ZoomOut size={22} strokeWidth={1.5} />}
+              size="lg"
+              disabled={zoom <= ZOOM_LEVELS[0]}
+              onClick={() => setZoom(stepZoom(zoom, -1))}
             />
-          </label>
+            <IconButton
+              label="Acercar"
+              icon={<ZoomIn size={22} strokeWidth={1.5} />}
+              size="lg"
+              disabled={zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}
+              onClick={() => setZoom(stepZoom(zoom, 1))}
+            />
+          </div>
         </div>
       </Card>
 

@@ -341,9 +341,10 @@ test('edición: zoom, scroll y arrastre entre pistas conservan la posición', as
   await window.getByRole('button', { name: 'Agregar pista' }).click()
   const lane = window.getByRole('group', { name: 'Pista Pista 2' })
   await expect(lane).toBeVisible()
-  const zoom = window.getByRole('slider', { name: 'Zoom' })
-  await zoom.focus()
-  await window.keyboard.press('End')
+  // Las lupas: + hasta el zoom máximo (8×).
+  const zoomIn = window.getByRole('button', { name: 'Acercar' })
+  while (await zoomIn.isEnabled()) await zoomIn.click()
+  await expect(window.getByRole('button', { name: 'Alejar' })).toBeEnabled()
   const clip = window.getByTestId('clip')
   const source = await clip.boundingBox()
   const target = await lane.boundingBox()
