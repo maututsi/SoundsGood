@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <charconv>
+#include <cstdlib>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -186,12 +187,54 @@ namespace soundsgood::core
         require_track(id).muted = muted;
     }
 
+    std::int64_t project::free_start(const std::string& track_id, std::int64_t desired,
+                                     std::int64_t length, const std::string& ignore_clip_id) const
+    {
+        const auto found = std::find_if(tracks_.begin(), tracks_.end(),
+                                        [&](const track& t) { return t.id == track_id; });
+        if (found == tracks_.end())
+            throw std::invalid_argument("No existe la pista " + track_id);
+        desired = std::max<std::int64_t>(0, desired);
+
+        std::vector<std::pair<std::int64_t, std::int64_t>> taken;
+        for (const auto& c : found->clips)
+            if (c.id != ignore_clip_id) taken.emplace_back(c.timeline_start, c.timeline_end());
+        std::sort(taken.begin(), taken.end());
+
+        // Recorre los huecos entre clips (y el que sigue al último, sin fin) y
+        // se queda con la posición que cabe más cerca de la pedida.
+        std::int64_t best = -1;
+        std::int64_t gap_start = 0;
+        auto consider = [&](std::int64_t from, std::int64_t to) {
+            if (to - from < length) return;
+            const auto candidate = std::clamp(desired, from, to - length);
+            if (best < 0 || std::llabs(candidate - desired) < std::llabs(best - desired))
+                best = candidate;
+        };
+        for (const auto& [start, end] : taken)
+        {
+            if (start > gap_start) consider(gap_start, start);
+            gap_start = std::max(gap_start, end);
+        }
+        consider(gap_start, std::max(gap_start, desired) + length);
+        return best;
+    }
+
+    void project::require_no_overlap(const track& t, const clip& value) const
+    {
+        for (const auto& c : t.clips)
+            if (c.id != value.id && c.timeline_start < value.timeline_end()
+                && value.timeline_start < c.timeline_end())
+                throw std::invalid_argument("Los clips no se pueden encimar en una misma pista");
+    }
+
     const clip& project::add_clip(const std::string& track_id, const std::string& source_id,
                                  std::int64_t start, std::int64_t from, std::int64_t end)
     {
         auto& t = require_track(track_id);
         clip c{"", source_id, start, from, end};
         validate_clip(c);
+        c.timeline_start = free_start(track_id, start, c.length());
         c.id = next_id("clp");
         t.clips.push_back(std::move(c));
         return t.clips.back();
@@ -205,6 +248,7 @@ namespace soundsgood::core
             value.source_id = add_source(source->file_name, source->length, source->channels).id;
         value.timeline_start = start;
         validate_clip(value);
+        value.timeline_start = free_start(track_id, start, value.length());
         value.id = next_id("clp");
         t.clips.push_back(std::move(value));
         return t.clips.back();
@@ -226,6 +270,8 @@ namespace soundsgood::core
         auto moved = *it;
         moved.timeline_start = start;
         validate_clip(moved);
+        // Si cae encima de otro clip, se acomoda en el hueco libre más cercano.
+        moved.timeline_start = free_start(track_id, start, moved.length(), id);
         if (&from == &to) *it = std::move(moved);
         else
         {
@@ -254,7 +300,10 @@ namespace soundsgood::core
         next.fade_out = static_cast<std::int64_t>(std::llround(std::min(static_cast<double>(next.length()), c.fade_out * c.speed / speed)));
         next.envelope_offset = 0; next.envelope_length = 0;
         next.effect_offset = 0; next.effect_length = 0;
-        validate_clip(next); c = std::move(next);
+        validate_clip(next);
+        // Más lento es más largo: no puede crecer encima del clip que sigue.
+        require_no_overlap(t, next);
+        c = std::move(next);
     }
 
     void project::set_clip_effects(const std::string& id, double echo, double reverb)
