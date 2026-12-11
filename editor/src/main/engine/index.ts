@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
-import { AUDIO_EXTENSIONS, ENGINE_CHANNELS } from '../../shared/engine'
+import { AUDIO_EXTENSIONS, ENGINE_CHANNELS, type PasteTarget } from '../../shared/engine'
 import type { ExportFolder, ExportFormat, ExportRequest } from '../../shared/export'
 import { prepareExportPath } from '../export/export-files'
 import type { ProjectsService } from '../projects/projects-service'
@@ -114,6 +114,12 @@ export function registerEngine(projects: ProjectsService, places: ExportPlaces):
   )
   ipcMain.handle(ENGINE_CHANNELS.chooseAndImport, (_event, projectId: string) =>
     controller.chooseAndImport(projectId)
+  )
+  ipcMain.handle(ENGINE_CHANNELS.copyClip, (_event, projectId: string, clipId: string) =>
+    controller.copyClip(projectId, clipId)
+  )
+  ipcMain.handle(ENGINE_CHANNELS.pasteClip, (_event, projectId: string, target: PasteTarget) =>
+    controller.pasteClip(projectId, target)
   )
   ipcMain.handle(
     ENGINE_CHANNELS.getPeaks,

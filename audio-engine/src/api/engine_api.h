@@ -20,6 +20,7 @@ namespace soundsgood::audio
     class audio_engine;
     struct prepared_import;
     struct prepared_edit;
+    struct prepared_paste;
     struct prepared_project;
     struct playback_graph;
 }
@@ -135,6 +136,7 @@ namespace soundsgood::api
     /** Audio importado y decodificado fuera del hilo principal. */
     using edit_handle = std::shared_ptr<audio::prepared_edit>;
     using import_handle = std::shared_ptr<audio::prepared_import>;
+    using paste_handle = std::shared_ptr<audio::prepared_paste>;
 
     /** Muestras decodificadas de una fuente (inmutables: se pueden leer desde cualquier hilo). */
     using source_buffer = std::shared_ptr<const juce::AudioBuffer<float>>;
@@ -202,6 +204,19 @@ namespace soundsgood::api
         project_state undo(const std::string& id);
         project_state redo(const std::string& id);
         std::string project_folder(const std::string& project_id) const;
+
+        /** Copia el clip (con su audio) para pegarlo en este u otro proyecto abierto. */
+        void copy_clip(const std::string& project_id, const std::string& clip_id);
+        bool has_copied_clip() const;
+        /**
+         * Pega el clip copiado en `track_id` (vacío: en una pista nueva llamada
+         * `track_name`) en `timeline_start`. Si el audio es de otro proyecto, se
+         * copia a su audio/ en process_paste, que va en un hilo de trabajo.
+         */
+        paste_handle begin_paste(const std::string& project_id, const std::string& track_id,
+                                 const std::string& track_name, std::int64_t timeline_start);
+        static void process_paste(const paste_handle& paste);
+        project_state finish_paste(const paste_handle& paste);
 
         /** Copia y decodifica el archivo. Tarda: va en un hilo de trabajo. */
         static import_handle prepare_import(const std::string& project_folder, const std::string& file_path);

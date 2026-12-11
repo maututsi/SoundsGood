@@ -43,6 +43,9 @@ const engine: EngineBridge = {
   closeProject: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.closeProject, projectId),
   importFile: (projectId, path) => ipcRenderer.invoke(ENGINE_CHANNELS.importFile, projectId, path),
   chooseAndImport: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.chooseAndImport, projectId),
+  copyClip: (projectId, clipId) => ipcRenderer.invoke(ENGINE_CHANNELS.copyClip, projectId, clipId),
+  pasteClip: (projectId, target) =>
+    ipcRenderer.invoke(ENGINE_CHANNELS.pasteClip, projectId, target),
   getPeaks: (projectId, sourceId, samplesPerPeak) =>
     ipcRenderer.invoke(ENGINE_CHANNELS.getPeaks, projectId, sourceId, samplesPerPeak),
   setActiveProject: (projectId) => ipcRenderer.invoke(ENGINE_CHANNELS.setActiveProject, projectId),

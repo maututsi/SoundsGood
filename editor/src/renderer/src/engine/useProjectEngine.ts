@@ -4,6 +4,7 @@ import {
   AUTOSAVE_INTERVAL_MS,
   type EngineCommand,
   type EngineProjectState,
+  type PasteTarget,
   type SaveOptions,
   type TransportState
 } from '../../../shared/engine'
@@ -23,6 +24,10 @@ export interface ProjectEngine {
   dismissError: () => void
   importFiles: (paths: string[]) => Promise<void>
   chooseAndImport: () => Promise<void>
+  /** Copia el clip para pegarlo en este u otro proyecto. Regresa false si falló (y lo avisa). */
+  copyClip: (clipId: string) => Promise<boolean>
+  /** Pega el clip copiado (se puede deshacer). */
+  pasteClip: (target: PasteTarget) => void
   /** "Usar" una toma grabada: se agrega como pista nueva. */
   commitTake: (takeId: string) => Promise<void>
   /** Guarda project.json ahora (Ctrl+S). */
@@ -70,6 +75,17 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
   const [importing, setImporting] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Después de una edición, la duración del transporte es la del proyecto. El
+  // aviso del motor solo llega si algo cambió: si se edita justo al cambiar de
+  // pestaña y la duración queda igual a la del proyecto anterior, no llegaría.
+  const applyEdit = useCallback((state: EngineProjectState) => {
+    setProjectState(state)
+    setTransportState((current) =>
+      current && current.projectId === state.id
+        ? { ...current, length: state.length, position: Math.min(current.position, state.length) }
+        : current
+    )
+  }, [])
   const dirty = project?.dirty ?? false
   const dirtyRef = useRef(dirty)
   useEffect(() => {
@@ -153,7 +169,7 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
       try {
         const state = await work()
         if (state) {
-          setProjectState(state)
+          applyEdit(state)
           // La duración nueva se guardó en meta.json: Inicio y Mis proyectos la muestran.
           await refreshProjects()
         }
@@ -163,7 +179,7 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
         setImporting(false)
       }
     },
-    [refreshProjects]
+    [applyEdit, refreshProjects]
   )
 
   const importFiles = useCallback(
@@ -225,7 +241,7 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
       setError(null)
       try {
         const updated = await work()
-        if (currentProjectId.current === projectId) setProjectState(updated)
+        if (currentProjectId.current === projectId) applyEdit(updated)
         else if (autosaveRef.current)
           await window.engine.saveProject(projectId, { onlyIfDirty: true })
         // La siguiente edición (p. ej. Ctrl+Y justo después de Ctrl+Z) ya puede
@@ -245,13 +261,32 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
         release()
       }
     },
-    [enabled, importing, projectId, refreshProjects]
+    [applyEdit, enabled, importing, projectId, refreshProjects]
   )
   const execute = useCallback(
     (command: EngineCommand) => {
       void editProject(() => window.engine.execute(projectId, command))
     },
     [editProject, projectId]
+  )
+  const pasteClip = useCallback(
+    (target: PasteTarget) => {
+      void editProject(() => window.engine.pasteClip(projectId, target))
+    },
+    [editProject, projectId]
+  )
+  const copyClip = useCallback(
+    async (clipId: string) => {
+      if (!enabled) return false
+      try {
+        await window.engine.copyClip(projectId, clipId)
+        return true
+      } catch (cause) {
+        setError(errorMessage(cause))
+        return false
+      }
+    },
+    [enabled, projectId]
   )
   const undo = useCallback(() => {
     void editProject(() => window.engine.undo(projectId))
@@ -273,6 +308,8 @@ export function useProjectEngine(projectId: string, enabled: boolean): ProjectEn
     importFiles,
     chooseAndImport,
     commitTake,
+    copyClip,
+    pasteClip,
     save: () => void save(),
     saving,
     togglePlay,

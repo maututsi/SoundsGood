@@ -3,7 +3,7 @@
 //
 // Hilos:
 // - Todas las funciones exportadas corren en el hilo principal de Node.
-// - openProject, importFile, getPeaks, getMixPeaks, commitTake, previewFile,
+// - openProject, importFile, pasteClip, getPeaks, getMixPeaks, commitTake, previewFile,
 //   previewTake, exportProject y estimateExport hacen el trabajo pesado en hilos
 //   de libuv (AsyncWorker) y regresan una Promise. exportProject avisa su avance
 //   con AsyncProgressWorker.
@@ -207,6 +207,26 @@ namespace
     private:
         Napi::Promise::Deferred deferred_;
         api::edit_handle job_;
+    };
+
+    class paste_worker : public Napi::AsyncWorker
+    {
+    public:
+        paste_worker(Napi::Env env, api::paste_handle paste)
+            : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)), paste_(std::move(paste)) {}
+        Napi::Promise promise() const { return deferred_.Promise(); }
+        void Execute() override {
+            try { api::engine::process_paste(paste_); }
+            catch (const std::exception& error) { SetError(error.what()); }
+        }
+        void OnOK() override {
+            try { deferred_.Resolve(to_js(Env(), require_engine(Env()).finish_paste(paste_))); }
+            catch (const std::exception& error) { deferred_.Reject(Napi::Error::New(Env(), error.what()).Value()); }
+        }
+        void OnError(const Napi::Error& error) override { deferred_.Reject(error.Value()); }
+    private:
+        Napi::Promise::Deferred deferred_;
+        api::paste_handle paste_;
     };
 
     class import_worker : public Napi::AsyncWorker
@@ -957,6 +977,41 @@ namespace
         });
     }
 
+    Napi::Value copy_clip(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            require_engine(info.Env()).copy_clip(string_arg(info, 0, "projectId"), string_arg(info, 1, "clipId"));
+            return info.Env().Undefined();
+        });
+    }
+
+    Napi::Value has_copied_clip(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            return Napi::Boolean::New(info.Env(), require_engine(info.Env()).has_copied_clip());
+        });
+    }
+
+    /** pasteClip(projectId, trackId, trackName, timelineStart): trackId vacío = pista nueva. */
+    Napi::Value paste_clip(const Napi::CallbackInfo& info)
+    {
+        return guarded(info, [&]() -> Napi::Value {
+            const auto id = string_arg(info, 0, "projectId");
+            const auto track_id = string_arg(info, 1, "trackId");
+            const auto track_name = string_arg(info, 2, "trackName");
+            const double start = number_arg(info, 3, "timelineStart");
+            if (!std::isfinite(start) || start < 0 || start > 9007199254740991.0 || std::floor(start) != start)
+                throw Napi::RangeError::New(info.Env(), "Sample fuera de rango");
+            if (track_id.empty() && track_name.empty())
+                throw Napi::TypeError::New(info.Env(), "Falta el nombre de la pista nueva");
+            auto paste = require_engine(info.Env()).begin_paste(id, track_id, track_name, static_cast<std::int64_t>(start));
+            auto* worker = new paste_worker(info.Env(), std::move(paste));
+            auto promise = worker->promise();
+            worker->Queue();
+            return promise;
+        });
+    }
+
     Napi::Value import_file(const Napi::CallbackInfo& info)
     {
         return guarded(info, [&]() -> Napi::Value {
@@ -1194,6 +1249,9 @@ Napi::Object Init(Napi::Env env, Napi::Object exports)
     exports.Set("undo", Napi::Function::New(env, undo, "undo"));
     exports.Set("redo", Napi::Function::New(env, redo, "redo"));
     exports.Set("importFile", Napi::Function::New(env, import_file, "importFile"));
+    exports.Set("copyClip", Napi::Function::New(env, copy_clip, "copyClip"));
+    exports.Set("hasCopiedClip", Napi::Function::New(env, has_copied_clip, "hasCopiedClip"));
+    exports.Set("pasteClip", Napi::Function::New(env, paste_clip, "pasteClip"));
     exports.Set("getPeaks", Napi::Function::New(env, get_peaks, "getPeaks"));
     exports.Set("setActiveProject", Napi::Function::New(env, set_active_project, "setActiveProject"));
     exports.Set("play", Napi::Function::New(env, play, "play"));

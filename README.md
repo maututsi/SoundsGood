@@ -42,7 +42,7 @@ Si el addon no está compilado, la app abre igual y muestra cómo compilarlo.
 
 Hace falta **Docker Desktop**. La app funciona sin el backend (los proyectos son locales), pero Sonidos, Elegir sonidos y Mi cuenta lo necesitan.
 
-1. La primera vez, consigue una clave de la API de Freesound en <https://freesound.org/apiv2/apply> (es gratis; pide una cuenta de Freesound). Copia `backend/.env.example` como `backend/.env` y pon la clave en `FREESOUND_API_KEY`. Sin clave, todo funciona menos la Biblioteca.
+1. La primera vez, consigue una clave de la API de Freesound en <https://freesound.org/apiv2/apply> (es gratis; pide una cuenta de Freesound). Copia `backend/.env.example` como `backend/.env` y pon la clave en `FREESOUND_API_KEY`. Sin clave, la Biblioteca muestra unos sonidos de demo (tonos generados) que salen de `backend/local-library/sonidos.json`; sirven para ver y probar Sonidos y Elegir sonidos. Para usar otro catálogo local, pon la ruta de tu JSON en `LOCAL_LIBRARY_FILE` (el formato está en `backend/src/library/local-library.ts`).
 2. Desde `backend/`:
 
    ```

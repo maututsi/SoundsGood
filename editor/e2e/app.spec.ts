@@ -293,6 +293,30 @@ test('edición: cortar, deshacer, rehacer, silenciar y borrar', async () => {
   await expect(window.getByTestId('clip')).toHaveCount(2)
 })
 
+test('copiar y pegar: un clip se pega en otro proyecto con su audio y se puede deshacer', async () => {
+  const wav = join(sandbox.userData, '..', 'copiar.wav')
+  writeWav(wav, 2)
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await importFromComputer([wav])
+  await window.getByTestId('clip').click()
+  await window.keyboard.press('Control+c')
+
+  await window.getByRole('button', { name: 'Nuevo proyecto' }).click()
+  await expect(heading('Proyecto sin título 2')).toBeVisible()
+  await expect(window.getByTestId('clip')).toHaveCount(0)
+  await window.keyboard.press('Control+v')
+
+  const track = window.getByRole('group', { name: 'Pista Pista 1' })
+  await expect(track.getByTestId('clip')).toContainText('copiar.wav')
+  await expect(window.getByText('/ 0:02')).toBeVisible()
+  expect(
+    existsSync(join(sandbox.saveFolder, 'Proyecto sin título 2.sgproj', 'audio', 'copiar.wav'))
+  ).toBe(true)
+
+  await window.keyboard.press('Control+z')
+  await expect(window.getByTestId('clip')).toHaveCount(0)
+})
+
 test('edición: zoom, scroll y arrastre entre pistas conservan la posición', async () => {
   const wav = join(sandbox.userData, '..', 'mover.wav')
   writeWav(wav, 3)

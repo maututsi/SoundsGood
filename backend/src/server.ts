@@ -6,6 +6,7 @@ import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { migrate } from './db/migrate.ts'
 import { createFreesound } from './library/freesound.ts'
+import { loadLocalLibrary } from './library/local-library.ts'
 import { createS3Storage } from './storage/storage.ts'
 
 const config = loadConfig()
@@ -17,13 +18,18 @@ if (applied.length) console.log(`Migraciones aplicadas: ${applied.join(', ')}`)
 const storage = createS3Storage(config.storage)
 await storage.ensureBucket()
 
-if (!config.freesoundApiKey)
-  console.warn('Falta FREESOUND_API_KEY: la Biblioteca responderá 503 hasta que se configure.')
+// Sin clave de Freesound, la Biblioteca sale de un archivo local (los sonidos de demo).
+const library = config.freesoundApiKey ? undefined : await loadLocalLibrary(config.localLibraryFile)
+if (library)
+  console.warn(
+    `Falta FREESOUND_API_KEY: la Biblioteca usa los sonidos locales de ${config.localLibraryFile}.`
+  )
 
 const app = await buildApp({
   pool,
   storage,
   freesound: createFreesound({ apiKey: config.freesoundApiKey }),
+  library,
   maxUploadBytes: config.maxUploadBytes,
   logger: true
 })

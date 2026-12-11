@@ -6,8 +6,10 @@
 import { vi } from 'vitest'
 
 import type {
+  EngineClip,
   EngineCommand,
   EngineBridge,
+  EngineSource,
   EngineProjectState,
   EngineStatus,
   PreviewState,
@@ -58,6 +60,8 @@ export interface FakeEngine extends EngineBridge {
   setMissingFiles(projectId: string, files: string[]): void
   /** Simula un aviso de avance de la exportación. */
   emitExportProgress(progress: ExportProgress): void
+  /** Lo que se copió con copyClip (null si nada). */
+  readonly copied: { projectId: string; clip: EngineClip; source: EngineSource } | null
 }
 
 /** Tamaños como los del motor: WAV exacto; FLAC ~60 % de WAV; OGG por su bitrate nominal. */
@@ -220,7 +224,44 @@ export function createFakeEngine(options: FakeEngineOptions): FakeEngine {
       update({ length: next.length, position: Math.min(transport.position, next.length) })
     return next
   }
+  let copied: FakeEngine['copied'] = null
   const engine: FakeEngine = {
+    get copied() {
+      return copied
+    },
+    copyClip: vi.fn(async (projectId: string, clipId: string) => {
+      const current = project(projectId)
+      const clip = current.tracks.flatMap((t) => t.clips).find((c) => c.id === clipId)
+      const source = current.sources.find((s) => s.id === clip?.sourceId)
+      if (!clip || !source) throw new Error(`No se encontró el clip ${clipId}.`)
+      copied = { projectId, clip: structuredClone(clip), source: { ...source } }
+    }),
+    // Como el motor: en otro proyecto el audio se suma como fuente nueva; se puede deshacer.
+    pasteClip: vi.fn(async (id: string, target) => {
+      if (!copied) throw new Error('No hay ningún clip copiado.')
+      const current = project(id)
+      const next = structuredClone(current)
+      let sourceId = copied.clip.sourceId
+      if (copied.projectId !== id) {
+        sourceId = `src-${++ids}`
+        next.sources.push({ ...copied.source, id: sourceId })
+      }
+      let track = next.tracks.find((t) => t.id === target.trackId)
+      if (!track) {
+        if (target.trackId) throw new Error('La pista no existe')
+        track = { id: 'trk-' + ++ids, name: target.trackName, muted: false, clips: [] }
+        next.tracks.push(track)
+      }
+      track.clips.push({
+        ...copied.clip,
+        id: 'clp-' + ++ids,
+        sourceId,
+        timelineStart: target.timelineStart
+      })
+      history(id).past.push(structuredClone(current))
+      history(id).future = []
+      return publish(id, next)
+    }),
     execute: vi.fn(async (id: string, command: EngineCommand) => {
       const current = project(id)
       const next = structuredClone(current)

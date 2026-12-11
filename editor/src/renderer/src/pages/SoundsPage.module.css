@@ -52,3 +52,51 @@
   gap: var(--space-3);
   margin-top: var(--space-6);
 }
+
+/* Explorar audios: una categoría abierta sola. */
+.viewport {
+  /* La sección que entra de lado no hace aparecer una barra horizontal. */
+  overflow-x: clip;
+}
+
+.categoryHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.categoryTitle {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+.slideForward {
+  animation: slide-from-right 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.slideBack {
+  animation: slide-from-left 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes slide-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(48px);
+  }
+}
+
+@keyframes slide-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-48px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slideForward,
+  .slideBack {
+    animation: none;
+  }
+}

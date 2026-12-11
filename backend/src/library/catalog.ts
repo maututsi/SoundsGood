@@ -59,6 +59,18 @@ export const CACHE_TTL_MS = 15 * 60 * 1000
 const MAX_QUERY_LENGTH = 100
 const MAX_PAGE = 50
 
+/** Valida el texto y la página de GET /library/search. */
+export function parseSearch(rawQuery: unknown, rawPage: unknown): { query: string; page: number } {
+  const query = typeof rawQuery === 'string' ? rawQuery.trim().replace(/\s+/g, ' ') : ''
+  if (!query) throw badRequest('Escribe qué sonido buscas.', 'EMPTY_QUERY')
+  if (query.length > MAX_QUERY_LENGTH)
+    throw badRequest(`La búsqueda puede tener hasta ${MAX_QUERY_LENGTH} caracteres.`)
+  const page = rawPage === undefined ? 1 : Number(rawPage)
+  if (!Number.isInteger(page) || page < 1 || page > MAX_PAGE)
+    throw badRequest('Página no válida.', 'INVALID_PAGE')
+  return { query, page }
+}
+
 /** Caché con vencimiento que guarda promesas: dos pedidos iguales a la vez hacen una sola llamada. */
 export class TtlCache<T> {
   private readonly entries = new Map<string, { value: Promise<T>; expires: number }>()
@@ -95,7 +107,7 @@ export function createCatalog(options: {
   freesound: Freesound
   storage: ObjectStorage
   now?: () => number
-}) {
+}): Catalog {
   const { freesound, storage } = options
   const pages = new TtlCache<{ results: FreesoundSound[]; more: boolean }>(
     CACHE_TTL_MS,
@@ -150,13 +162,7 @@ export function createCatalog(options: {
     },
 
     async search(rawQuery: unknown, rawPage: unknown): Promise<LibrarySearchResponse> {
-      const query = typeof rawQuery === 'string' ? rawQuery.trim().replace(/\s+/g, ' ') : ''
-      if (!query) throw badRequest('Escribe qué sonido buscas.', 'EMPTY_QUERY')
-      if (query.length > MAX_QUERY_LENGTH)
-        throw badRequest(`La búsqueda puede tener hasta ${MAX_QUERY_LENGTH} caracteres.`)
-      const page = rawPage === undefined ? 1 : Number(rawPage)
-      if (!Number.isInteger(page) || page < 1 || page > MAX_PAGE)
-        throw badRequest('Página no válida.', 'INVALID_PAGE')
+      const { query, page } = parseSearch(rawQuery, rawPage)
       const result = await search(query, '', 'score', page, SEARCH_PAGE_SIZE)
       return { query, page, ...result }
     },
@@ -185,4 +191,9 @@ export function createCatalog(options: {
   }
 }
 
-export type Catalog = ReturnType<typeof createCatalog>
+/** Lo que necesitan las rutas /library: Freesound (createCatalog) o la biblioteca local. */
+export interface Catalog {
+  categories(): Promise<LibraryResponse>
+  search(rawQuery: unknown, rawPage: unknown): Promise<LibrarySearchResponse>
+  audio(id: string): Promise<StoredObject>
+}
