@@ -312,6 +312,28 @@ test('cursor: se arrastra desde la bolita y el motor lo sigue', async () => {
   await expect(position).toHaveText('0:02')
 })
 
+test('clips: pegar encima de otro clip lo pone después, sin encimarlos', async () => {
+  const wav = join(sandbox.userData, '..', 'encimar.wav')
+  writeWav(wav, 2)
+  await window.getByRole('button', { name: /Empezar un proyecto/ }).click()
+  await importFromComputer([wav])
+  const track = window.getByRole('group', { name: 'Pista encimar.wav' })
+  await expect(track.getByTestId('clip')).toHaveCount(1)
+
+  // Con el cursor en 0:00, pegar en la misma pista caería encima del clip: el motor lo acomoda después.
+  await track.getByTestId('clip').click()
+  await window.keyboard.press('Control+c')
+  // Copiar le pide el clip al motor (asíncrono); sin ninguna señal en pantalla, se espera un momento.
+  await window.waitForTimeout(500)
+  await window.keyboard.press('Control+v')
+  await expect(track.getByTestId('clip')).toHaveCount(2)
+  await expect(window.getByText('/ 0:04')).toBeVisible()
+  const [first, second] = await Promise.all(
+    [0, 1].map(async (i) => (await track.getByTestId('clip').nth(i).boundingBox())!)
+  )
+  expect(second.x).toBeGreaterThanOrEqual(first.x + first.width - 1)
+})
+
 test('edición: cortar, deshacer, rehacer, silenciar y borrar', async () => {
   const wav = join(sandbox.userData, '..', 'edicion.wav')
   writeWav(wav, 3)

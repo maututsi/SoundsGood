@@ -114,10 +114,20 @@ namespace soundsgood::core
         void split_clip(const std::string& clip_id, std::int64_t at);
         bool operator==(const project&) const = default;
 
+        /**
+         * Dónde cabe un clip de `length` samples en la pista, lo más cerca posible
+         * de `desired`, sin encimarse con otro clip (se ignora `ignore_clip_id`,
+         * el que se está moviendo). Si `desired` está libre, regresa `desired`.
+         */
+        std::int64_t free_start(const std::string& track_id, std::int64_t desired, std::int64_t length,
+                                const std::string& ignore_clip_id = "") const;
+
     private:
         track& require_track(const std::string& track_id);
         track& clip_track(const std::string& clip_id);
         void validate_clip(const clip& value) const;
+        /** Error si el clip se encima con otro de la pista (sin contar el mismo id). */
+        void require_no_overlap(const track& t, const clip& value) const;
         std::string next_id(const char* prefix);
 
         std::string id_;

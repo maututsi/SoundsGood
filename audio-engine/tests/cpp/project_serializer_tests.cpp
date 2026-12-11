@@ -20,6 +20,9 @@ namespace
         const auto first = p.add_track_with_source(voice, "Voz").id;
         const auto clip = p.tracks()[0].clips[0].id;
         p.split_clip(clip, 30000);
+        // El segundo pedazo más adelante, para que el primero quepa en el sample 500
+        // (y más lento) sin encimarse.
+        p.move_clip(p.tracks()[0].clips[1].id, first, 50000);
         const auto second = p.add_track("Música de fondo").id;
         p.add_clip(second, music, 1000, 2000, 400000);
         p.set_track_mute(second, true);
