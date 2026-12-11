@@ -1,6 +1,27 @@
 import { describe, expect, it } from 'vitest'
 
-import { barsFromPeaks, pixelsPerSecond, rulerTicks, secondsAt } from './timeline'
+import {
+  barsFromPeaks,
+  pixelsPerSecond,
+  rulerTicks,
+  secondsAt,
+  stepZoom,
+  ZOOM_LEVELS
+} from './timeline'
+
+describe('stepZoom', () => {
+  it('acerca y aleja en saltos pequeños, de 1× a 8×, y se queda en los extremos', () => {
+    expect(stepZoom(1, 1)).toBe(1.25)
+    expect(stepZoom(2, 1)).toBe(2.5)
+    expect(stepZoom(2, -1)).toBe(1.5)
+    expect(stepZoom(1, -1)).toBe(1)
+    expect(stepZoom(8, 1)).toBe(8)
+    // Un valor entre niveles pasa al nivel más cercano en esa dirección.
+    expect(stepZoom(2.2, 1)).toBe(2.5)
+    expect(stepZoom(2.2, -1)).toBe(2)
+    expect(ZOOM_LEVELS).toHaveLength(10)
+  })
+})
 
 describe('pixelsPerSecond', () => {
   it('muestra al menos 30 segundos aunque el proyecto sea más corto', () => {

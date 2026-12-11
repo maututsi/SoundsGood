@@ -220,12 +220,35 @@ describe('edición de la etapa 4', () => {
     )
   })
 
+  it('las lupas acercan y alejan la línea de tiempo en saltos, de 1× a 8×', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 1000 })
+    await withImportedAudio()
+    const zoomIn = screen.getByRole('button', { name: 'Acercar' })
+    const zoomOut = screen.getByRole('button', { name: 'Alejar' })
+    const width = (): string =>
+      document.querySelector<HTMLElement>('[style*="max(100%"]')?.style.width ?? ''
+    // La línea de tiempo se ensancha con el zoom.
+    const at1 = width()
+    expect(zoomOut).toBeDisabled()
+
+    fireEvent.click(zoomIn)
+    expect(zoomOut).toBeEnabled()
+    expect(width()).not.toBe(at1)
+    fireEvent.click(zoomOut)
+    expect(width()).toBe(at1)
+    expect(zoomOut).toBeDisabled()
+
+    for (let i = 0; i < 9; i++) fireEvent.click(zoomIn)
+    expect(zoomIn).toBeDisabled()
+  })
+
   it('mueve un clip entre pistas con zoom sin importar archivos', async () => {
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 972 })
     const { engine } = await withImportedAudio()
     fireEvent.click(screen.getByRole('button', { name: 'Agregar pista' }))
     const lane = await screen.findByRole('group', { name: 'Pista Pista 2' })
-    fireEvent.change(screen.getByRole('slider', { name: 'Zoom' }), { target: { value: '2' } })
+    // 1× → 1.25× → 1.5× → 2×
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'Acercar' }))
     const id = engine.projects.get('p1')!.tracks[0].clips[0].id
     const drop = createEvent.drop(lane, {
       clientX: 120,

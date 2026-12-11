@@ -2,6 +2,15 @@
 
 /** Mínimo de segundos visibles, para que un clip corto no ocupe toda la pantalla. */
 export const MIN_VISIBLE_SECONDS = 30
+
+/** Niveles de zoom de la línea de tiempo: las lupas − y + pasan al anterior o al siguiente. */
+export const ZOOM_LEVELS = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8]
+
+/** El nivel siguiente (acercar) o el anterior (alejar); se queda en el extremo. */
+export function stepZoom(zoom: number, direction: 1 | -1): number {
+  if (direction > 0) return ZOOM_LEVELS.find((level) => level > zoom) ?? zoom
+  return ZOOM_LEVELS.findLast((level) => level < zoom) ?? zoom
+}
 /** Espacio libre a la derecha del último clip (fracción de la duración). */
 const TRAILING_SPACE = 0.08
 
