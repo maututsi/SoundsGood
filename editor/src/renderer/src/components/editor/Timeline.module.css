@@ -60,12 +60,21 @@
   position: relative;
   height: var(--track-height);
   margin-bottom: 14px;
+  /*
+   * El carril: una banda tenue de lado a lado que marca dónde empieza y acaba
+   * cada pista. El borde va como sombra interior para no mover las
+   * posiciones de los clips (se miden desde el borde del carril).
+   */
+  border-radius: var(--radius-md);
+  background: rgba(23, 21, 31, 0.03);
+  box-shadow: inset 0 0 0 1px var(--color-line);
 }
 
 .clip {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  /* Un poco de aire arriba y abajo para que el carril se vea aunque un clip lo llene. */
+  top: 4px;
+  bottom: 4px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
