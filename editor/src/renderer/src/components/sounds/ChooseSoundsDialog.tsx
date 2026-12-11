@@ -87,7 +87,7 @@ function Chooser({ onClose, onUse, onBrowse }: ChooseSoundsDialogProps): React.J
   }
 
   return (
-    <Modal open onClose={onClose} title="Elegir sonidos" size="lg">
+    <Modal open onClose={onClose} title="Elegir sonidos" size="lg" closeButton>
       <div className={styles.toolbar}>
         <SearchInput
           className={styles.search}

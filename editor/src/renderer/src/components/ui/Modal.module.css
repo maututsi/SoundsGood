@@ -11,6 +11,7 @@
 }
 
 .dialog {
+  position: relative;
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 80px);
@@ -35,6 +36,12 @@
 .centered {
   align-items: center;
   text-align: center;
+}
+
+.close {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
 }
 
 .title {

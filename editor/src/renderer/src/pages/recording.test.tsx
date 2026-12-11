@@ -128,6 +128,19 @@ describe('grabar una pista', () => {
     expect(engine.takes.size).toBe(0)
   })
 
+  it('la ✕ cierra "Grabar audio" y, mientras se graba, también descarta la toma', async () => {
+    const { engine } = await openRecorder()
+    fireEvent.click(within(dialog('Grabar audio')).getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grabar una pista' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Comenzar a grabar' }))
+    const recording = await screen.findByRole('dialog', { name: 'Grabando audio' })
+    fireEvent.click(within(recording).getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(engine.discardTake).toHaveBeenCalledWith('toma-1'))
+  })
+
   it('cerrar en "¿Suena bien?" descarta la toma y detiene la vista previa', async () => {
     const { engine } = await openRecorder()
     await recordTake(engine)

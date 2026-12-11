@@ -354,6 +354,15 @@ describe('Elegir sonidos', () => {
 
   const modal = (): HTMLElement => screen.getByRole('dialog', { name: 'Elegir sonidos' })
 
+  it('la ✕ de arriba a la derecha cierra "Elegir sonidos" sin agregar nada', async () => {
+    const { engine } = await openChooser()
+    await within(modal()).findByRole('region', { name: 'Efectos' })
+
+    fireEvent.click(within(modal()).getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(engine.importFile).not.toHaveBeenCalled()
+  })
+
   it('muestra la Biblioteca del servidor por categoría, de 4 en 4', async () => {
     await openChooser()
 
