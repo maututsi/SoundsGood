@@ -10,6 +10,7 @@ import pg from 'pg'
 
 import { buildApp } from '../src/app.ts'
 import type { Session } from '../src/contract.ts'
+import type { Catalog } from '../src/library/catalog.ts'
 import { createFreesound, type Fetch } from '../src/library/freesound.ts'
 import { createS3Storage, type ObjectStorage } from '../src/storage/storage.ts'
 import { TEST_DATABASE_URL, TEST_STORAGE } from './env.ts'
@@ -106,6 +107,7 @@ export async function createTestApp(
     apiKey?: string | null
     routes?: Record<string, FakeRoute>
     maxUploadBytes?: number
+    library?: Catalog
   } = {}
 ): Promise<TestContext> {
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL })
@@ -119,6 +121,7 @@ export async function createTestApp(
       apiKey: options.apiKey === undefined ? 'clave-de-prueba' : options.apiKey,
       fetch
     }),
+    library: options.library,
     maxUploadBytes: options.maxUploadBytes
   })
   return {

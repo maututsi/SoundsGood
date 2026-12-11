@@ -1,0 +1,162 @@
+{
+  "categories": [
+    {
+      "id": "trending",
+      "title": "En tendencia"
+    },
+    {
+      "id": "background",
+      "title": "Música de fondo"
+    },
+    {
+      "id": "effects",
+      "title": "Efectos"
+    }
+  ],
+  "sounds": [
+    {
+      "id": "demo-lluvia",
+      "title": "Lluvia suave",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["trending", "effects"],
+      "tags": ["lluvia", "agua", "ambiente"],
+      "durationSeconds": 8
+    },
+    {
+      "id": "demo-campana",
+      "title": "Campana de bicicleta",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["trending", "effects"],
+      "tags": ["campana", "timbre"],
+      "durationSeconds": 1.5
+    },
+    {
+      "id": "demo-intro",
+      "title": "Intro de podcast",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["trending", "background"],
+      "tags": ["intro", "musica", "podcast"],
+      "durationSeconds": 12
+    },
+    {
+      "id": "demo-aplausos",
+      "title": "Aplausos",
+      "author": "Sounds Good (demo)",
+      "license": "cc-by",
+      "categories": ["trending", "effects"],
+      "tags": ["aplausos", "publico"],
+      "durationSeconds": 4
+    },
+    {
+      "id": "demo-cafe",
+      "title": "Ambiente de cafetería",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["trending", "background"],
+      "tags": ["cafe", "ambiente", "gente"],
+      "durationSeconds": 30
+    },
+    {
+      "id": "demo-notificacion",
+      "title": "Notificación",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["trending", "effects"],
+      "tags": ["notificacion", "alerta", "ping"],
+      "durationSeconds": 0.8
+    },
+    {
+      "id": "demo-piano",
+      "title": "Piano tranquilo",
+      "author": "Sounds Good (demo)",
+      "license": "cc-by",
+      "categories": ["trending", "background"],
+      "tags": ["piano", "musica", "calma"],
+      "durationSeconds": 45
+    },
+    {
+      "id": "demo-puerta",
+      "title": "Puerta que se cierra",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["trending", "effects"],
+      "tags": ["puerta", "golpe"],
+      "durationSeconds": 2
+    },
+    {
+      "id": "demo-transicion",
+      "title": "Transición entre secciones",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["trending", "effects"],
+      "tags": ["transicion", "whoosh"],
+      "durationSeconds": 3
+    },
+    {
+      "id": "demo-guitarra",
+      "title": "Guitarra acústica",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["trending", "background"],
+      "tags": ["guitarra", "musica"],
+      "durationSeconds": 40
+    },
+    {
+      "id": "demo-teclado",
+      "title": "Teclado de computadora",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["trending", "effects"],
+      "tags": ["teclado", "escribir", "oficina"],
+      "durationSeconds": 6
+    },
+    {
+      "id": "demo-outro",
+      "title": "Cierre de episodio",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["trending", "background"],
+      "tags": ["cierre", "outro", "musica", "podcast"],
+      "durationSeconds": 15
+    },
+    {
+      "id": "demo-pajaros",
+      "title": "Pájaros por la mañana",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["background"],
+      "tags": ["pajaros", "naturaleza", "ambiente"],
+      "durationSeconds": 20
+    },
+    {
+      "id": "demo-reloj",
+      "title": "Tic tac de reloj",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["effects"],
+      "tags": ["reloj", "tiempo"],
+      "durationSeconds": 5
+    },
+    {
+      "id": "demo-error",
+      "title": "Sonido de error",
+      "author": "Sounds Good (demo)",
+      "license": "cc0",
+      "categories": ["effects"],
+      "tags": ["error", "alerta"],
+      "durationSeconds": 1
+    },
+    {
+      "id": "demo-risa",
+      "title": "Risas",
+      "author": "Sounds Good (demo)",
+      "license": "cc-by",
+      "categories": ["effects"],
+      "tags": ["risa", "publico"],
+      "durationSeconds": 3
+    }
+  ]
+}
