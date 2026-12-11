@@ -308,10 +308,15 @@
   overflow-wrap: anywhere;
 }
 
+/* Uno debajo del otro y a lo ancho: lado a lado no caben en el modal chico (400 px). */
 .doneActions {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
   gap: var(--space-3);
+}
+
+.doneActions > * {
+  width: 100%;
 }
 
 .error {
