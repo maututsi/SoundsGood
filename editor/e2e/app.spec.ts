@@ -249,6 +249,21 @@ test('importar un audio lo muestra en la línea de tiempo y se puede reproducir'
     existsSync(join(sandbox.saveFolder, 'Proyecto sin título.sgproj', 'audio', 'entrevista.wav'))
   ).toBe(true)
 
+  // El carril de la pista se ve (fondo y borde) y va de lado a lado; el clip queda dentro, con aire arriba y abajo.
+  const lane = await track.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { background: style.backgroundColor, border: style.boxShadow }
+  })
+  expect(lane.background).not.toBe('rgba(0, 0, 0, 0)')
+  expect(lane.border).toContain('inset')
+  const laneBox = (await track.boundingBox())!
+  const clipBox = (await track.getByTestId('clip').boundingBox())!
+  const rulerBox = (await window.getByTestId('ruler').boundingBox())!
+  expect(laneBox.width).toBeGreaterThan(clipBox.width * 2)
+  expect(laneBox.x + laneBox.width).toBeCloseTo(rulerBox.x + rulerBox.width, 0)
+  expect(clipBox.y).toBeGreaterThan(laneBox.y)
+  expect(clipBox.y + clipBox.height).toBeLessThan(laneBox.y + laneBox.height)
+
   // El motor real avanza el cursor con la salida virtual.
   const position = window.getByTestId('transport-position')
   await expect(position).toHaveText('0:00')
